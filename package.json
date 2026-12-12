@@ -1,0 +1,24 @@
+{
+  "name": "ai-disaster-relief-routing-system",
+  "version": "1.0.0",
+  "description": "AI-Based Disaster Relief and Autonomous Routing System",
+  "scripts": {
+    "backend": "python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 --reload",
+    "start:backend": "python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 --reload",
+    "Disaster Relief Backend": "python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 --reload",
+    "frontend": "npm --prefix frontend run dev",
+    "start:frontend": "npm --prefix frontend run dev",
+    "Disaster Relief Frontend": "npm --prefix frontend run dev",
+    "dev": "python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 --reload",
+    "start": "python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 --reload"
+  },
+  "keywords": [
+    "disaster-relief",
+    "autonomous-routing",
+    "fastapi",
+    "react",
+    "yolov8"
+  ],
+  "author": "Rahul Kumar",
+  "license": "MIT"
+}

@@ -1,0 +1,37 @@
+# Environment variables & secret configuration
+.env
+.env.local
+.env.*.local
+*.env
+backend/.env
+backend/.env.local
+backend/.env.*
+frontend/.env
+frontend/.env.local
+frontend/.env.*
+!.env.example
+!backend/.env.example
+!frontend/.env.example
+
+# Python cache & virtualenvs
+__pycache__/
+*.py[cod]
+*$py.class
+*.sqlite3
+disaster_relief.db
+.pytest_cache/
+.coverage
+htmlcov/
+venv/
+.venv/
+
+# Node & Frontend Build artifacts
+node_modules/
+frontend/node_modules/
+frontend/dist/
+
+# OS & Editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

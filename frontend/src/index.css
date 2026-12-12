@@ -1,0 +1,778 @@
+@import "leaflet/dist/leaflet.css";
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+
+:root {
+  /* Primary Command Center Backgrounds */
+  --bg-primary: #050B18;
+  --bg-secondary: #071426;
+  --bg-tertiary: #0A1628;
+
+  /* Secondary Surfaces & Glass */
+  --bg-surface: #0C1729;
+  --bg-surface-elevated: #101D32;
+  --bg-surface-accent: #12223A;
+  --bg-glass: rgba(10, 22, 40, 0.78);
+  --bg-glass-elevated: rgba(16, 29, 50, 0.85);
+
+  /* Borders & Glows */
+  --border-subtle: rgba(0, 191, 255, 0.14);
+  --border-default: rgba(0, 191, 255, 0.25);
+  --border-highlight: #00BFFF;
+  --border-cyan-glow: 0 0 15px rgba(0, 191, 255, 0.25);
+
+  /* Typography */
+  --text-primary: #f8fafc;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+
+  /* Accents & Status */
+  --accent-primary: #00BFFF;
+  --accent-secondary: #00E5FF;
+  --accent-safe: #00D68F;
+  --accent-warning: #FFB020;
+  --accent-critical: #FF4D4D;
+
+  --accent-red: #FF4D4D;
+  --accent-red-bg: rgba(255, 77, 77, 0.15);
+  --accent-amber: #FFB020;
+  --accent-amber-bg: rgba(255, 176, 32, 0.15);
+  --accent-cyan: #00E5FF;
+  --accent-cyan-bg: rgba(0, 229, 255, 0.15);
+  --accent-green: #00D68F;
+  --accent-green-bg: rgba(0, 214, 143, 0.15);
+  --accent-blue: #00BFFF;
+  --accent-blue-bg: rgba(0, 191, 255, 0.15);
+  --accent-purple: #a855f7;
+  --accent-purple-bg: rgba(168, 85, 247, 0.15);
+
+  /* Fonts */
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', monospace;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background-color: var(--bg-primary);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  line-height: 1.5;
+  overflow-x: hidden;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button {
+  font-family: inherit;
+  cursor: pointer;
+  border: none;
+  background: none;
+}
+
+/* Custom Scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: rgba(5, 11, 24, 0.8);
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(0, 191, 255, 0.25);
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(0, 191, 255, 0.5);
+}
+
+/* Futuristic Layered App Container */
+.app-container {
+  display: flex;
+  height: 100vh;
+  width: 100vw;
+  overflow: hidden;
+  background-color: #050B18;
+  background-image: 
+    radial-gradient(circle at 85% 10%, rgba(0, 191, 255, 0.14) 0%, transparent 45%),
+    radial-gradient(circle at 10% 88%, rgba(255, 77, 77, 0.08) 0%, transparent 40%),
+    linear-gradient(rgba(5, 11, 24, 0.45), rgba(7, 20, 38, 0.85)),
+    url('/assets/command_center_bg.jpg');
+  background-size: cover;
+  background-position: center top;
+  background-repeat: no-repeat;
+  background-attachment: fixed;
+  position: relative;
+}
+
+/* Very subtle futuristic cyber grid */
+.app-container::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: 
+    linear-gradient(to right, rgba(0, 191, 255, 0.025) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(0, 191, 255, 0.025) 1px, transparent 1px);
+  background-size: 40px 40px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* Command Center Sidebar */
+.sidebar {
+  width: 260px;
+  background: rgba(7, 18, 36, 0.82);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-right: 1px solid rgba(0, 191, 255, 0.15);
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  z-index: 20;
+  box-shadow: 4px 0 24px rgba(0, 0, 0, 0.45);
+}
+
+.sidebar-header {
+  padding: 1.25rem 1rem;
+  border-bottom: 1px solid rgba(0, 191, 255, 0.14);
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  background: rgba(10, 22, 40, 0.45);
+  cursor: pointer;
+  transition: all 0.25s ease;
+  user-select: none;
+}
+
+.sidebar-header:hover {
+  background: rgba(16, 32, 60, 0.7);
+}
+
+.sidebar-header:hover .sidebar-brand-title {
+  color: #00E5FF !important;
+  text-shadow: 0 0 10px rgba(0, 191, 255, 0.45);
+}
+
+.sidebar-logo {
+  width: 48px;
+  height: 48px;
+  object-fit: contain;
+  border-radius: 50%;
+  flex-shrink: 0;
+  transition: transform 0.25s ease, box-shadow 0.25s ease;
+  box-shadow: 0 0 15px rgba(0, 191, 255, 0.2);
+}
+
+.sidebar-header:hover .sidebar-logo {
+  transform: scale(1.06);
+  box-shadow: 0 0 20px rgba(0, 191, 255, 0.45);
+}
+
+.navbar-logo {
+  width: 44px;
+  height: 44px;
+  object-fit: contain;
+  border-radius: 50%;
+  flex-shrink: 0;
+  transition: transform 0.25s ease;
+  box-shadow: 0 0 15px rgba(0, 191, 255, 0.2);
+}
+
+.navbar-logo:hover {
+  transform: scale(1.05);
+}
+
+.sidebar-nav {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0.75rem 0.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.nav-link {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.65rem 0.85rem;
+  border-radius: 0.5rem;
+  color: #94a3b8;
+  font-size: 0.875rem;
+  font-weight: 500;
+  transition: all 0.2s ease;
+}
+
+.nav-link:hover {
+  background-color: rgba(0, 191, 255, 0.08);
+  color: #f8fafc;
+  box-shadow: 0 0 12px rgba(0, 191, 255, 0.15);
+}
+
+.nav-link.active {
+  background: linear-gradient(90deg, #1d4ed8, #2563eb);
+  color: #ffffff;
+  font-weight: 600;
+  box-shadow: 0 0 18px rgba(37, 99, 235, 0.5), inset 0 0 8px rgba(0, 191, 255, 0.2);
+  border-left: 3px solid #00E5FF;
+}
+
+/* Main Content Area */
+.main-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: transparent;
+  position: relative;
+  z-index: 1;
+}
+
+/* Command Center Top Navbar */
+.topbar {
+  height: 60px;
+  border-bottom: 1px solid rgba(0, 191, 255, 0.18);
+  background: rgba(7, 20, 38, 0.78);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 1.5rem;
+  z-index: 10;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
+}
+
+.page-container {
+  flex: 1;
+  overflow-y: auto;
+  padding: 1.5rem;
+}
+
+/* Glassmorphism Cards */
+.card {
+  background: rgba(10, 22, 40, 0.78);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(0, 191, 255, 0.18);
+  border-radius: 0.75rem;
+  padding: 1.25rem;
+  transition: all 0.25s ease;
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.4), 0 0 15px rgba(0, 191, 255, 0.05);
+  position: relative;
+}
+
+.card:hover {
+  border-color: rgba(0, 191, 255, 0.35);
+  box-shadow: 0 6px 28px rgba(0, 0, 0, 0.5), 0 0 20px rgba(0, 191, 255, 0.12);
+}
+
+.card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 1rem;
+}
+
+.card-title {
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  letter-spacing: -0.01em;
+}
+
+/* Category-specific KPI Cards with Atmospheric Glows */
+.kpi-card {
+  position: relative;
+  overflow: hidden;
+  background-size: cover;
+  background-position: center 70%;
+  border-radius: 0.75rem;
+  padding: 1.15rem;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  transition: all 0.25s ease;
+}
+
+.kpi-disasters {
+  background: 
+    linear-gradient(180deg, rgba(10, 22, 40, 0.82) 0%, rgba(10, 22, 40, 0.9) 100%),
+    url('/assets/command_center_bg.jpg') center 80% / cover no-repeat;
+  border: 1px solid rgba(255, 77, 77, 0.45) !important;
+  box-shadow: 0 4px 20px rgba(255, 77, 77, 0.18), inset 0 0 16px rgba(255, 77, 77, 0.08) !important;
+}
+.kpi-disasters:hover {
+  border-color: rgba(255, 77, 77, 0.75) !important;
+  box-shadow: 0 6px 24px rgba(255, 77, 77, 0.28), inset 0 0 20px rgba(255, 77, 77, 0.12) !important;
+}
+
+.kpi-roads {
+  background: 
+    linear-gradient(180deg, rgba(10, 22, 40, 0.82) 0%, rgba(10, 22, 40, 0.9) 100%),
+    url('/assets/command_center_bg.jpg') center 80% / cover no-repeat;
+  border: 1px solid rgba(255, 176, 32, 0.45) !important;
+  box-shadow: 0 4px 20px rgba(255, 176, 32, 0.18), inset 0 0 16px rgba(255, 176, 32, 0.08) !important;
+}
+.kpi-roads:hover {
+  border-color: rgba(255, 176, 32, 0.75) !important;
+  box-shadow: 0 6px 24px rgba(255, 176, 32, 0.28), inset 0 0 20px rgba(255, 176, 32, 0.12) !important;
+}
+
+.kpi-missions {
+  background: 
+    linear-gradient(180deg, rgba(10, 22, 40, 0.82) 0%, rgba(10, 22, 40, 0.9) 100%),
+    url('/assets/command_center_bg.jpg') center 80% / cover no-repeat;
+  border: 1px solid rgba(0, 191, 255, 0.45) !important;
+  box-shadow: 0 4px 20px rgba(0, 191, 255, 0.22), inset 0 0 16px rgba(0, 191, 255, 0.08) !important;
+}
+.kpi-missions:hover {
+  border-color: rgba(0, 191, 255, 0.75) !important;
+  box-shadow: 0 6px 24px rgba(0, 191, 255, 0.32), inset 0 0 20px rgba(0, 191, 255, 0.14) !important;
+}
+
+.kpi-vehicles {
+  background: 
+    linear-gradient(180deg, rgba(10, 22, 40, 0.82) 0%, rgba(10, 22, 40, 0.9) 100%),
+    url('/assets/command_center_bg.jpg') center 80% / cover no-repeat;
+  border: 1px solid rgba(0, 214, 143, 0.45) !important;
+  box-shadow: 0 4px 20px rgba(0, 214, 143, 0.18), inset 0 0 16px rgba(0, 214, 143, 0.08) !important;
+}
+.kpi-vehicles:hover {
+  border-color: rgba(0, 214, 143, 0.75) !important;
+  box-shadow: 0 6px 24px rgba(0, 214, 143, 0.28), inset 0 0 20px rgba(0, 214, 143, 0.12) !important;
+}
+
+.kpi-volunteers {
+  background: 
+    linear-gradient(180deg, rgba(10, 22, 40, 0.82) 0%, rgba(10, 22, 40, 0.9) 100%),
+    url('/assets/command_center_bg.jpg') center 80% / cover no-repeat;
+  border: 1px solid rgba(168, 85, 247, 0.45) !important;
+  box-shadow: 0 4px 20px rgba(168, 85, 247, 0.18), inset 0 0 16px rgba(168, 85, 247, 0.08) !important;
+}
+.kpi-volunteers:hover {
+  border-color: rgba(168, 85, 247, 0.75) !important;
+  box-shadow: 0 6px 24px rgba(168, 85, 247, 0.28), inset 0 0 20px rgba(168, 85, 247, 0.12) !important;
+}
+
+/* Map Card Container */
+.map-card-container {
+  border: 1px solid rgba(0, 191, 255, 0.35) !important;
+  box-shadow: 0 0 25px rgba(0, 191, 255, 0.12), 0 4px 24px rgba(0, 0, 0, 0.45) !important;
+}
+
+/* Right Panels with subtle mountain atmospheric backdrop */
+.panel-hazards {
+  background: 
+    linear-gradient(180deg, rgba(10, 22, 40, 0.82) 0%, rgba(10, 22, 40, 0.92) 100%),
+    url('/assets/command_center_bg.jpg') center bottom / cover no-repeat !important;
+  border: 1px solid rgba(255, 176, 32, 0.38) !important;
+  box-shadow: 0 0 22px rgba(255, 176, 32, 0.1), 0 4px 20px rgba(0, 0, 0, 0.4) !important;
+}
+
+.panel-missions {
+  background: 
+    linear-gradient(180deg, rgba(10, 22, 40, 0.82) 0%, rgba(10, 22, 40, 0.92) 100%),
+    url('/assets/command_center_bg.jpg') center bottom / cover no-repeat !important;
+  border: 1px solid rgba(0, 191, 255, 0.38) !important;
+  box-shadow: 0 0 22px rgba(0, 191, 255, 0.1), 0 4px 20px rgba(0, 0, 0, 0.4) !important;
+}
+
+/* Badges */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.2rem 0.55rem;
+  border-radius: 9999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.badge-critical {
+  background: rgba(255, 77, 77, 0.15);
+  color: #ff6b6b;
+  border: 1px solid rgba(255, 77, 77, 0.4);
+}
+
+.badge-warning {
+  background: rgba(255, 176, 32, 0.15);
+  color: #fbbf24;
+  border: 1px solid rgba(255, 176, 32, 0.4);
+}
+
+.badge-safe {
+  background: rgba(0, 214, 143, 0.15);
+  color: #00D68F;
+  border: 1px solid rgba(0, 214, 143, 0.4);
+}
+
+.badge-info {
+  background: rgba(0, 191, 255, 0.15);
+  color: #00BFFF;
+  border: 1px solid rgba(0, 191, 255, 0.4);
+}
+
+.badge-neutral {
+  background: rgba(148, 163, 184, 0.1);
+  color: #94a3b8;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+}
+
+/* Buttons */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.5rem 1rem;
+  border-radius: 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  transition: all 0.2s ease;
+}
+
+.btn-primary {
+  background: linear-gradient(135deg, #0284c7, #00BFFF);
+  color: #ffffff;
+  font-weight: 600;
+  border: 1px solid rgba(0, 229, 255, 0.4);
+  box-shadow: 0 0 14px rgba(0, 191, 255, 0.35);
+}
+.btn-primary:hover {
+  background: linear-gradient(135deg, #0369a1, #0284c7);
+  box-shadow: 0 0 20px rgba(0, 191, 255, 0.55);
+}
+
+.btn-danger {
+  background-color: #dc2626;
+  color: #ffffff;
+  box-shadow: 0 0 12px rgba(220, 38, 38, 0.35);
+}
+.btn-danger:hover {
+  background-color: #b91c1c;
+  box-shadow: 0 0 18px rgba(220, 38, 38, 0.5);
+}
+
+.btn-success {
+  background-color: #059669;
+  color: #ffffff;
+  box-shadow: 0 0 12px rgba(5, 150, 105, 0.35);
+}
+.btn-success:hover {
+  background-color: #047857;
+  box-shadow: 0 0 18px rgba(5, 150, 105, 0.5);
+}
+
+.btn-secondary {
+  background: rgba(16, 29, 50, 0.85);
+  border: 1px solid rgba(0, 191, 255, 0.22);
+  color: #cbd5e1;
+  backdrop-filter: blur(8px);
+}
+.btn-secondary:hover {
+  background: rgba(22, 38, 66, 0.95);
+  border-color: rgba(0, 191, 255, 0.45);
+  color: #ffffff;
+  box-shadow: 0 0 14px rgba(0, 191, 255, 0.25);
+}
+
+/* Tables */
+.table-container {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid rgba(0, 191, 255, 0.18);
+  border-radius: 0.5rem;
+  background: rgba(10, 22, 40, 0.7);
+  backdrop-filter: blur(10px);
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 0.875rem;
+}
+
+.data-table th {
+  background-color: rgba(16, 29, 50, 0.9);
+  color: var(--text-secondary);
+  font-weight: 600;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid rgba(0, 191, 255, 0.18);
+}
+
+.data-table td {
+  padding: 0.85rem 1rem;
+  border-bottom: 1px solid rgba(0, 191, 255, 0.1);
+  color: var(--text-primary);
+}
+
+.data-table tr:hover td {
+  background-color: rgba(0, 191, 255, 0.04);
+}
+
+/* Modals */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background-color: rgba(5, 11, 24, 0.85);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  padding: 1rem;
+}
+
+.modal-content {
+  background-color: rgba(12, 23, 41, 0.95);
+  border: 1px solid rgba(0, 191, 255, 0.35);
+  box-shadow: 0 0 35px rgba(0, 191, 255, 0.18);
+  border-radius: 0.75rem;
+  width: 100%;
+  max-width: 600px;
+  max-height: 90vh;
+  overflow-y: auto;
+  padding: 1.5rem;
+}
+
+/* Forms */
+.form-group {
+  margin-bottom: 1rem;
+}
+.form-label {
+  display: block;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+  margin-bottom: 0.35rem;
+}
+.form-input, .form-select, .form-textarea {
+  width: 100%;
+  background-color: rgba(16, 29, 50, 0.85);
+  border: 1px solid rgba(0, 191, 255, 0.22);
+  color: var(--text-primary);
+  border-radius: 0.375rem;
+  padding: 0.5rem 0.75rem;
+  font-size: 0.875rem;
+  outline: none;
+  transition: all 0.2s ease;
+}
+.form-input:focus, .form-select:focus, .form-textarea:focus {
+  border-color: #00BFFF;
+  box-shadow: 0 0 12px rgba(0, 191, 255, 0.25);
+}
+
+/* Leaflet Dark Theme Map Tweaks */
+.leaflet-container {
+  width: 100%;
+  height: 100%;
+  background: #050B18 !important;
+  font-family: inherit;
+}
+.leaflet-bar {
+  border: 1px solid rgba(0, 191, 255, 0.35) !important;
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.4) !important;
+  border-radius: 6px !important;
+  overflow: hidden;
+}
+.leaflet-bar a {
+  background-color: rgba(10, 22, 40, 0.88) !important;
+  color: #00BFFF !important;
+  border-bottom: 1px solid rgba(0, 191, 255, 0.2) !important;
+  backdrop-filter: blur(8px) !important;
+  -webkit-backdrop-filter: blur(8px) !important;
+  transition: all 0.2s ease;
+}
+.leaflet-bar a:hover {
+  background-color: rgba(16, 29, 50, 0.98) !important;
+  color: #ffffff !important;
+  box-shadow: inset 0 0 8px rgba(0, 191, 255, 0.3);
+}
+
+/* Dark Satellite Imagery Filter */
+.satellite-dark-tiles {
+  filter: brightness(0.68) contrast(1.18) saturate(0.85);
+}
+
+/* Leaflet Attribution Bar - Removed */
+.leaflet-control-attribution {
+  display: none !important;
+}
+
+/* Leaflet Tactical Popup Theme */
+.leaflet-popup-content-wrapper {
+  background: rgba(10, 22, 40, 0.95) !important;
+  color: #f1f5f9 !important;
+  border: 1px solid rgba(0, 191, 255, 0.45) !important;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.7), 0 0 16px rgba(0, 191, 255, 0.25) !important;
+  border-radius: 0.5rem !important;
+  backdrop-filter: blur(14px) !important;
+  -webkit-backdrop-filter: blur(14px) !important;
+}
+.leaflet-popup-tip {
+  background: rgba(10, 22, 40, 0.95) !important;
+  border: 1px solid rgba(0, 191, 255, 0.45) !important;
+}
+.leaflet-popup-close-button {
+  color: #94a3b8 !important;
+  padding: 4px 4px 0 0 !important;
+}
+.leaflet-popup-close-button:hover {
+  color: #ffffff !important;
+}
+
+/* Basemap Switcher Floating Widget */
+.basemap-switcher-card {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 1000;
+  background: rgba(10, 22, 40, 0.92);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(0, 191, 255, 0.35);
+  border-radius: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5), 0 0 15px rgba(0, 191, 255, 0.12);
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+.basemap-switcher-header {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #00BFFF;
+  text-transform: uppercase;
+  margin-bottom: 0.15rem;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.basemap-option {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.75rem;
+  color: #cbd5e1;
+  cursor: pointer;
+  padding: 0.2rem 0.4rem;
+  border-radius: 4px;
+  transition: all 0.15s ease;
+  user-select: none;
+}
+.basemap-option:hover {
+  background: rgba(0, 191, 255, 0.12);
+  color: #ffffff;
+}
+.basemap-option.active {
+  color: #ffffff;
+  font-weight: 600;
+  background: rgba(0, 191, 255, 0.18);
+  border-left: 2px solid #00BFFF;
+}
+.basemap-option input[type="radio"] {
+  accent-color: #00BFFF;
+  cursor: pointer;
+  margin: 0;
+}
+
+/* Tactical Map Controls Toolbar */
+.map-toolbar-container {
+  position: absolute;
+  top: 12px;
+  left: 56px;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.map-ctrl-btn {
+  background: rgba(10, 22, 40, 0.9);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(0, 191, 255, 0.35);
+  border-radius: 0.375rem;
+  color: #cbd5e1;
+  padding: 0.35rem 0.6rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+}
+.map-ctrl-btn:hover {
+  background: rgba(16, 29, 50, 0.98);
+  border-color: #00BFFF;
+  color: #ffffff;
+  box-shadow: 0 0 12px rgba(0, 191, 255, 0.3);
+}
+
+/* Fallback Alert Toast */
+.map-fallback-banner {
+  position: absolute;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1000;
+  background: rgba(180, 83, 9, 0.92);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(251, 191, 36, 0.5);
+  border-radius: 0.5rem;
+  padding: 0.45rem 0.85rem;
+  color: #ffffff;
+  font-size: 0.8rem;
+  font-weight: 500;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.6), 0 0 15px rgba(245, 158, 11, 0.3);
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  animation: fadeIn 0.3s ease;
+}
+
+@keyframes pulseGlow {
+  0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
+  70% { transform: scale(1.05); box-shadow: 0 0 0 10px rgba(239, 68, 68, 0); }
+  100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+}
+.marker-critical-pulse {
+  animation: pulseGlow 2s infinite;
+}
+
+@media (max-width: 768px) {
+  .navbar-logo {
+    width: 38px;
+    height: 38px;
+  }
+  .sidebar-header {
+    padding: 0.85rem 0.5rem;
+    justify-content: center;
+  }
+  .sidebar-brand-text {
+    display: none;
+  }
+  .sidebar-logo {
+    width: 44px;
+    height: 44px;
+  }
+  .sidebar {
+    width: 70px;
+  }
+}
