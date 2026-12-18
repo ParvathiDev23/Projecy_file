@@ -59,11 +59,11 @@ class HazardAwareVolunteerRoutingService:
 
         if result:
             node_path, segment_path, total_dist, total_time, avg_risk = result
-            for n in node_path:
-                coord = graph_obj.nodes_data.get(n)
-                if coord:
-                    waypoints.append([coord["lat"], coord["lng"]])
-            waypoints.append([destination_lat, destination_lng])
+            waypoints = graph_obj.build_polyline_waypoints(
+                node_path, segment_path,
+                origin_lat, origin_lng,
+                destination_lat, destination_lng
+            )
 
             # Gather hazards that exist on other nearby segments but were safely avoided
             all_active_hazards = db.query(HazardEvent).filter(

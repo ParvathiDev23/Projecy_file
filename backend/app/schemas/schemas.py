@@ -12,6 +12,10 @@ class DisasterBase(BaseModel):
     description: Optional[str] = ""
     priority: str = Field("HIGH", description="LOW, MEDIUM, HIGH, CRITICAL")
     required_supplies: Optional[List[Dict[str, Any]]] = []
+    affected_area_km2: Optional[float] = 0.0
+    affected_polygon: Optional[List[List[float]]] = []
+    reported_population: Optional[int] = 0
+    estimated_population: Optional[int] = 0
     status: str = Field("ACTIVE", description="ACTIVE, MONITORING, CONTAINED, RESOLVED, ARCHIVED")
 
 class DisasterCreate(DisasterBase):
@@ -26,6 +30,10 @@ class DisasterUpdate(BaseModel):
     description: Optional[str] = None
     priority: Optional[str] = None
     required_supplies: Optional[List[Dict[str, Any]]] = None
+    affected_area_km2: Optional[float] = None
+    affected_polygon: Optional[List[List[float]]] = None
+    reported_population: Optional[int] = None
+    estimated_population: Optional[int] = None
     status: Optional[str] = None
 
 class DisasterResponse(DisasterBase):
@@ -86,6 +94,7 @@ class RoadSegmentBase(BaseModel):
     availability: str = Field("OPEN", description="OPEN, RISKY, BLOCKED, UNKNOWN")
     road_type: str = "ARTERIAL"
     capacity_tonnes: float = 10.0
+    geometry: Optional[List[List[float]]] = []
 
 class RoadSegmentCreate(RoadSegmentBase):
     segment_id: str
@@ -366,9 +375,11 @@ class MARLActionRequest(BaseModel):
 class MARLCoordinationResult(BaseModel):
     mission_id: str
     selected_vehicle_id: Optional[str] = None
+    selected_vehicle_name: Optional[str] = None
     selected_volunteer_ids: List[str] = []
     recommended_route_type: str
     reward_components: Dict[str, float]
     total_reward: float
+    weights: Optional[Dict[str, float]] = None
     policy_type: str = "MARL Multi-Agent Policy (RLlib Interface)"
     explanation: str

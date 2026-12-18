@@ -8,8 +8,36 @@ from backend.app.database.database import get_db
 from backend.app.models.models import RoadSegment, AuditRecord, AlertItem
 from backend.app.schemas.schemas import RoadSegmentResponse, RoadSegmentCreate, RoadStatusUpdate
 from backend.app.routing.rerouting import DynamicReroutingService
+from backend.app.services.ws_manager import manager
 
 router = APIRouter(prefix="/api/roads", tags=["Road Network"])
+
+def format_road_response(seg: RoadSegment) -> RoadSegmentResponse:
+    """Serializes a RoadSegment ORM object including parsed street polyline geometry."""
+    try:
+        geom = json.loads(seg.geometry) if isinstance(seg.geometry, str) else (seg.geometry or [])
+    except Exception:
+        geom = []
+    if not geom:
+        geom = [[seg.start_lat, seg.start_lng], [seg.end_lat, seg.end_lng]]
+    return RoadSegmentResponse(
+        segment_id=seg.segment_id,
+        name=seg.name,
+        start_node=seg.start_node,
+        end_node=seg.end_node,
+        start_lat=seg.start_lat,
+        start_lng=seg.start_lng,
+        end_lat=seg.end_lat,
+        end_lng=seg.end_lng,
+        distance_km=seg.distance_km,
+        estimated_time_min=seg.estimated_time_min,
+        risk_score=seg.risk_score,
+        availability=seg.availability,
+        road_type=seg.road_type,
+        capacity_tonnes=seg.capacity_tonnes,
+        geometry=geom,
+        updated_at=seg.updated_at,
+    )
 
 @router.get("", response_model=List[RoadSegmentResponse])
 def list_roads(
@@ -19,14 +47,14 @@ def list_roads(
     query = db.query(RoadSegment)
     if availability:
         query = query.filter(RoadSegment.availability == availability)
-    return query.order_by(RoadSegment.segment_id.asc()).all()
+    return [format_road_response(s) for s in query.order_by(RoadSegment.segment_id.asc()).all()]
 
 @router.get("/{segment_id}", response_model=RoadSegmentResponse)
 def get_road(segment_id: str, db: Session = Depends(get_db)):
     seg = db.query(RoadSegment).filter(RoadSegment.segment_id == segment_id).first()
     if not seg:
         raise HTTPException(status_code=404, detail="Road segment not found")
-    return seg
+    return format_road_response(seg)
 
 @router.post("", response_model=RoadSegmentResponse)
 def create_road_segment(payload: RoadSegmentCreate, db: Session = Depends(get_db)):
@@ -34,6 +62,7 @@ def create_road_segment(payload: RoadSegmentCreate, db: Session = Depends(get_db
     if existing:
         raise HTTPException(status_code=400, detail="Segment ID already exists")
 
+    geom = payload.geometry if payload.geometry else [[payload.start_lat, payload.start_lng], [payload.end_lat, payload.end_lng]]
     seg = RoadSegment(
         segment_id=payload.segment_id,
         name=payload.name,
@@ -49,12 +78,13 @@ def create_road_segment(payload: RoadSegmentCreate, db: Session = Depends(get_db
         availability=payload.availability,
         road_type=payload.road_type,
         capacity_tonnes=payload.capacity_tonnes,
+        geometry=json.dumps(geom),
         updated_at=datetime.datetime.utcnow()
     )
     db.add(seg)
     db.commit()
     db.refresh(seg)
-    return seg
+    return format_road_response(seg)
 
 @router.put("/{segment_id}/status")
 def update_road_status(segment_id: str, payload: RoadStatusUpdate, db: Session = Depends(get_db)):
@@ -109,6 +139,7 @@ def update_road_status(segment_id: str, payload: RoadStatusUpdate, db: Session =
     )
     db.add(audit)
     db.commit()
+    manager.broadcast_sync("ROAD_STATUS_UPDATED", {"segment_id": segment_id, "availability": seg.availability, "reroutes": len(reroute_results)})
 
     return {
         "status": "success",

@@ -42,6 +42,8 @@ from backend.app.api.analytics import router as analytics_router
 from backend.app.api.evaluation import router as evaluation_router
 from backend.app.api.audit import router as audit_router
 from backend.app.api.ai_incidents import router as ai_incidents_router
+from backend.app.api.live_data import router as live_data_router
+from backend.app.services.ws_manager import manager
 
 # Create database schema and tables only (Zero preloaded/seed/dummy records)
 Base.metadata.create_all(bind=engine)
@@ -61,8 +63,10 @@ app = FastAPI(
 )
 
 @app.on_event("startup")
-def startup_configuration_validation():
+async def startup_configuration_validation():
     """Startup validation for AI Incident Coordinator configuration without exposing secrets."""
+    import asyncio
+    manager.set_event_loop(asyncio.get_running_loop())
     from backend.app.ai.providers import reload_backend_env
     reload_backend_env()
     raw_key = os.getenv("LLM_API_KEY") or os.getenv("GEMINI_API_KEY") or os.getenv("OPENAI_API_KEY") or ""
@@ -124,28 +128,7 @@ app.include_router(analytics_router)
 app.include_router(evaluation_router)
 app.include_router(audit_router)
 app.include_router(ai_incidents_router)
-
-# WebSocket Connection Manager for Live Dispatch
-class ConnectionManager:
-    def __init__(self):
-        self.active_connections: list[WebSocket] = []
-
-    async def connect(self, websocket: WebSocket):
-        await websocket.accept()
-        self.active_connections.append(websocket)
-
-    def disconnect(self, websocket: WebSocket):
-        if websocket in self.active_connections:
-            self.active_connections.remove(websocket)
-
-    async def broadcast(self, message: dict):
-        for connection in self.active_connections:
-            try:
-                await connection.send_json(message)
-            except Exception:
-                pass
-
-manager = ConnectionManager()
+app.include_router(live_data_router)
 
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):

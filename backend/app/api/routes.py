@@ -10,6 +10,7 @@ from backend.app.schemas.schemas import RouteGenerateRequest, RoutePlanResponse,
 from backend.app.routing.engine import RoutingEngine
 from backend.app.routing.rerouting import DynamicReroutingService
 from backend.app.services.safety_engine import SafetyEngine
+from backend.app.services.ws_manager import manager
 
 router = APIRouter(prefix="/api/routes", tags=["Hazard-Aware Routing"])
 
@@ -112,6 +113,7 @@ def generate_route(payload: RouteGenerateRequest, db: Session = Depends(get_db))
     )
     db.add(audit)
     db.commit()
+    manager.broadcast_sync("ROUTE_GENERATED", {"route_id": plan.route_id})
 
     return format_route_response(plan)
 
@@ -170,6 +172,7 @@ def recalculate_route(
         current_route=current_route,
         reason=reason
     )
+    manager.broadcast_sync("ROUTE_RECALCULATED", {"mission_id": mission_id})
     return res
 
 @router.post("/volunteer")

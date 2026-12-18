@@ -11,6 +11,7 @@ export default function CoordinationPage() {
   const [recommendation, setRecommendation] = useState(null);
   const [loading, setLoading] = useState(true);
   const [calculating, setCalculating] = useState(false);
+  const [applying, setApplying] = useState(false);
   const [weights, setWeights] = useState({
     w_time: 1.0,
     w_safety: 2.5,
@@ -59,6 +60,29 @@ export default function CoordinationPage() {
       alert("Error: " + (e.response?.data?.detail || "No coordination task available."));
     } finally {
       setCalculating(false);
+    }
+  };
+
+  const handleApplyRecommendation = async () => {
+    if (!recommendation || !selectedMissionId) return;
+    setApplying(true);
+    try {
+      const res = await api.assignMission(selectedMissionId, {
+        assigned_vehicle_id: recommendation.selected_vehicle_id,
+        assigned_volunteers: recommendation.selected_volunteer_ids || [],
+        generate_route: true
+      });
+      await loadData();
+      setRecommendation(null);
+      if (res.data?.safety_validation?.valid === false) {
+        alert("Safety Engine flagged violations: " + res.data.safety_validation.violations.join("; "));
+      } else {
+        alert(`Dispatched ${recommendation.selected_vehicle_name || recommendation.selected_vehicle_id} and safe route generated!`);
+      }
+    } catch (e) {
+      alert("Error applying MARL recommendation: " + (e.response?.data?.detail || e.message));
+    } finally {
+      setApplying(false);
     }
   };
 
@@ -183,6 +207,15 @@ export default function CoordinationPage() {
                     <span>R_comp: {recommendation.reward_components?.r_completion}</span>
                   </div>
                 </div>
+                <button
+                  type="button"
+                  className="btn btn-success"
+                  style={{ width: "100%", marginTop: "0.85rem" }}
+                  onClick={handleApplyRecommendation}
+                  disabled={applying}
+                >
+                  <ShieldCheck size={15} /> {applying ? "Dispatching..." : "Apply & Dispatch with Safety Check"}
+                </button>
               </div>
             )}
           </div>

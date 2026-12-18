@@ -1,4 +1,12 @@
+import os
 import sys
+import tempfile
+
+_test_db_path = os.path.join(tempfile.gettempdir(), "disaster_relief_unit_tests.db")
+if os.path.exists(_test_db_path):
+    os.remove(_test_db_path)
+os.environ["DISASTER_TEST_DB"] = f"sqlite:///{_test_db_path}"
+
 from backend.tests.test_backend import (
     test_health_check,
     test_disaster_crud,

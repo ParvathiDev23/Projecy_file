@@ -4,6 +4,10 @@ import { api, API_BASE_URL } from "../services/api";
 
 export default function DetectionPage() {
   const [modelStatus, setModelStatus] = useState(null);
+  const [samples, setSamples] = useState([]);
+  const [roads, setRoads] = useState([]);
+  const [regionStatus, setRegionStatus] = useState(null);
+  const [selectedRoadId, setSelectedRoadId] = useState("");
   const [selectedFile, setSelectedFile] = useState(null);
   const [previewUrl, setPreviewUrl] = useState(null);
   const [isProcessing, setIsProcessing] = useState(false);
@@ -17,11 +21,36 @@ export default function DetectionPage() {
 
   const loadModelStatus = async () => {
     try {
-      const res = await api.getDetectionStatus();
-      setModelStatus(res.data);
+      const [stRes, smpRes, rdRes, regRes] = await Promise.all([
+        api.getDetectionStatus(),
+        api.getDetectionSamples(),
+        api.getRoads(),
+        api.getRegionStatus(),
+      ]);
+      setModelStatus(stRes.data);
+      setSamples(smpRes.data || []);
+      setRoads(rdRes.data || []);
+      setRegionStatus(regRes.data);
+      if (rdRes.data?.length > 0) {
+        setSelectedRoadId(rdRes.data[0].segment_id);
+      }
     } catch (e) {
       console.error(e);
     }
+  };
+
+  const getTargetCoords = () => {
+    const seg = roads.find(r => r.segment_id === selectedRoadId);
+    if (seg) {
+      return {
+        lat: (seg.start_lat + seg.end_lat) / 2.0,
+        lng: (seg.start_lng + seg.end_lng) / 2.0,
+      };
+    }
+    return {
+      lat: regionStatus?.latitude || 11.0168,
+      lng: regionStatus?.longitude || 76.9558,
+    };
   };
 
   const handleFileChange = (e) => {
@@ -46,10 +75,14 @@ export default function DetectionPage() {
     setErrorMessage("");
 
     try {
+      const coords = getTargetCoords();
       const formData = new FormData();
       formData.append("file", selectedFile);
-      formData.append("latitude", "11.0168");
-      formData.append("longitude", "76.9558");
+      formData.append("latitude", String(coords.lat));
+      formData.append("longitude", String(coords.lng));
+      if (selectedRoadId) {
+        formData.append("affected_road_segment_id", selectedRoadId);
+      }
 
       const res = await api.uploadDetectionImage(formData);
       setDetectionResults(res.data);
@@ -59,6 +92,35 @@ export default function DetectionPage() {
     } catch (err) {
       const detail = err.response?.data?.detail || err.message;
       setErrorMessage(detail);
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  const handleRunSample = async (filename) => {
+    setSelectedFile(null);
+    setPreviewUrl(null);
+    setIsProcessing(true);
+    setDetectionResults([]);
+    setConvertedIds([]);
+    setErrorMessage("");
+    try {
+      const coords = getTargetCoords();
+      const res = await api.runSampleDetection({
+        filename,
+        latitude: coords.lat,
+        longitude: coords.lng,
+        affected_road_segment_id: selectedRoadId || null,
+      });
+      setDetectionResults(res.data);
+      if (res.data.length > 0) {
+        const imgPath = res.data[0].annotated_image_url || res.data[0].image_location;
+        if (imgPath) setPreviewUrl(`${API_BASE_URL}${imgPath}`);
+      } else {
+        setErrorMessage(`YOLOv8 ran on ${filename}, no target objects above confidence threshold.`);
+      }
+    } catch (err) {
+      setErrorMessage(err.response?.data?.detail || err.message);
     } finally {
       setIsProcessing(false);
     }
@@ -117,6 +179,25 @@ export default function DetectionPage() {
         <div className="card" style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
           <h3 style={{ fontSize: "0.95rem", fontWeight: 600 }}>Field Imagery Input</h3>
 
+          {roads.length > 0 && (
+            <div className="form-group" style={{ marginBottom: 0 }}>
+              <label htmlFor="detection-road-seg" className="form-label">Target Road Segment Context</label>
+              <select
+                id="detection-road-seg"
+                className="form-select"
+                value={selectedRoadId}
+                onChange={(e) => setSelectedRoadId(e.target.value)}
+              >
+                <option value="">Nearest segment automatically</option>
+                {roads.map(r => (
+                  <option key={r.segment_id} value={r.segment_id}>
+                    {r.segment_id} — {r.name} ({r.availability})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
           <div
             style={{
               border: "2px dashed var(--border-default)",
@@ -141,6 +222,7 @@ export default function DetectionPage() {
           </div>
 
           <button
+            type="button"
             className="btn btn-primary"
             style={{ width: "100%", padding: "0.6rem" }}
             onClick={handleRunInference}
@@ -148,6 +230,28 @@ export default function DetectionPage() {
           >
             {isProcessing ? "Executing YOLOv8 Inference..." : "Run AI Hazard Detection"}
           </button>
+
+          {samples.length > 0 && (
+            <div style={{ borderTop: "1px solid var(--border-subtle)", paddingTop: "0.75rem" }}>
+              <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginBottom: "0.4rem" }}>
+                Quick Test on Real Field Camera Samples:
+              </div>
+              <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
+                {samples.map(s => (
+                  <button
+                    key={s.filename}
+                    type="button"
+                    className="btn btn-secondary"
+                    style={{ fontSize: "0.72rem", padding: "0.25rem 0.55rem" }}
+                    disabled={isProcessing}
+                    onClick={() => handleRunSample(s.filename)}
+                  >
+                    {s.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Right Column: Visual Result & Structured Detection Cards */}
@@ -166,10 +270,10 @@ export default function DetectionPage() {
                 style={{ maxHeight: "320px", maxWidth: "100%", objectFit: "contain" }}
               />
             </div>
-          ) : (
+          ) : !errorMessage && (
             <div style={{ height: "200px", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", color: "var(--text-muted)", fontSize: "0.85rem" }}>
               <ImageIcon size={32} style={{ marginBottom: "0.5rem" }} />
-              Upload a disaster image to begin detection.
+              {isProcessing ? "Running YOLOv8 inference..." : "Upload a disaster image or select a sample to begin detection."}
             </div>
           )}
 

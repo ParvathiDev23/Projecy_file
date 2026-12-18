@@ -1,3 +1,4 @@
+import json
 import math
 import networkx as nx
 from typing import Dict, List, Tuple, Optional, Any
@@ -37,6 +38,13 @@ class RoadNetworkGraph:
             self.nodes_data[seg.end_node] = {"lat": seg.end_lat, "lng": seg.end_lng}
 
             # Register segment
+            try:
+                geom = json.loads(seg.geometry) if isinstance(seg.geometry, str) else (seg.geometry or [])
+            except Exception:
+                geom = []
+            if not geom or len(geom) < 2:
+                geom = [[seg.start_lat, seg.start_lng], [seg.end_lat, seg.end_lng]]
+
             self.segments_data[seg.segment_id] = {
                 "name": seg.name,
                 "start_node": seg.start_node,
@@ -50,7 +58,8 @@ class RoadNetworkGraph:
                 "start_lat": seg.start_lat,
                 "start_lng": seg.start_lng,
                 "end_lat": seg.end_lat,
-                "end_lng": seg.end_lng
+                "end_lng": seg.end_lng,
+                "geometry": geom
             }
 
             # Add forward edge
@@ -77,7 +86,7 @@ class RoadNetworkGraph:
                 name=seg.name
             )
 
-    def find_nearest_node(self, lat: float, lng: float) -> str:
+    def find_nearest_node(self, lat: float, lng: float) -> Optional[str]:
         """Finds the graph vertex closest to arbitrary geographic coordinates."""
         best_node = None
         min_dist = float('inf')
@@ -87,3 +96,38 @@ class RoadNetworkGraph:
                 min_dist = d
                 best_node = node_id
         return best_node
+
+    def build_polyline_waypoints(
+        self,
+        node_path: List[str],
+        segment_path: List[str],
+        origin_lat: float,
+        origin_lng: float,
+        destination_lat: float,
+        destination_lng: float
+    ) -> List[List[float]]:
+        """Stitches curved segment geometries along the traversed node sequence."""
+        waypoints: List[List[float]] = [[origin_lat, origin_lng]]
+        if segment_path and len(node_path) >= 2:
+            for idx, seg_id in enumerate(segment_path):
+                sdata = self.segments_data.get(seg_id)
+                if not sdata:
+                    continue
+                pts = list(sdata.get("geometry") or [])
+                u_node = node_path[idx] if idx < len(node_path) else sdata["start_node"]
+                if u_node == sdata["end_node"] and u_node != sdata["start_node"]:
+                    pts.reverse()
+                for pt in pts:
+                    if not waypoints or waypoints[-1] != pt:
+                        waypoints.append(pt)
+        else:
+            for n in node_path:
+                coord = self.nodes_data.get(n)
+                if coord:
+                    pt = [coord["lat"], coord["lng"]]
+                    if not waypoints or waypoints[-1] != pt:
+                        waypoints.append(pt)
+        dest_pt = [destination_lat, destination_lng]
+        if not waypoints or waypoints[-1] != dest_pt:
+            waypoints.append(dest_pt)
+        return waypoints

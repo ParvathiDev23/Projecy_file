@@ -8,7 +8,8 @@ WORKSPACE_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 DEFAULT_DB_FILE = WORKSPACE_ROOT / "disaster_relief.db"
 DEFAULT_DB_URL = f"sqlite:///{DEFAULT_DB_FILE.as_posix()}"
 
-DATABASE_URL = os.getenv("DATABASE_URL", DEFAULT_DB_URL)
+TEST_DB_OVERRIDE = os.getenv("DISASTER_TEST_DB")
+DATABASE_URL = TEST_DB_OVERRIDE if TEST_DB_OVERRIDE else os.getenv("DATABASE_URL", DEFAULT_DB_URL)
 
 # SQLite needs check_same_thread=False for multi-threaded FastAPI workers
 connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
@@ -29,7 +30,8 @@ def run_migrations():
     try:
         from sqlalchemy import text, inspect
         inspector = inspect(engine)
-        if "disaster_events" in inspector.get_table_names():
+        tables = inspector.get_table_names()
+        if "disaster_events" in tables:
             columns = [c["name"] for c in inspector.get_columns("disaster_events")]
             with engine.connect() as conn:
                 if "affected_area_km2" not in columns:
@@ -41,6 +43,12 @@ def run_migrations():
                 if "estimated_population" not in columns:
                     conn.execute(text("ALTER TABLE disaster_events ADD COLUMN estimated_population INTEGER DEFAULT 0"))
                 conn.commit()
+        if "road_segments" in tables:
+            road_cols = [c["name"] for c in inspector.get_columns("road_segments")]
+            if "geometry" not in road_cols:
+                with engine.connect() as conn:
+                    conn.execute(text("ALTER TABLE road_segments ADD COLUMN geometry TEXT DEFAULT '[]'"))
+                    conn.commit()
     except Exception as e:
         print(f"Database migration notice: {e}")
 

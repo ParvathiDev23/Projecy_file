@@ -1,6 +1,12 @@
 import os
 import sys
+import tempfile
 from pathlib import Path
+
+os.environ.setdefault(
+    "DISASTER_TEST_DB",
+    f"sqlite:///{os.path.join(tempfile.gettempdir(), 'disaster_relief_unit_tests.db')}"
+)
 
 # Add project root and backend folder to sys.path
 _current_dir = Path(__file__).resolve().parent

@@ -17,6 +17,9 @@ import AlertsPage from "./pages/AlertsPage";
 import SyncPage from "./pages/SyncPage";
 import FieldAppPage from "./pages/FieldAppPage";
 import SettingsPage from "./pages/SettingsPage";
+import CoordinationPage from "./pages/CoordinationPage";
+import AnalyticsPage from "./pages/AnalyticsPage";
+import AuditPage from "./pages/AuditPage";
 
 export default function App() {
   return (
@@ -27,16 +30,21 @@ export default function App() {
           <Route path="coordinator" element={<AIIncidentCoordinatorPage />} />
           <Route path="map" element={<LiveMapPage />} />
           <Route path="disasters" element={<DisastersPage />} />
+          <Route path="disasters/:id" element={<DisastersPage />} />
           <Route path="hazards" element={<HazardsPage />} />
           <Route path="missions" element={<MissionsPage />} />
           <Route path="missions/:id" element={<MissionDetailPage />} />
           <Route path="routes" element={<RoutesPage />} />
+          <Route path="roads" element={<Navigate to="/routes" replace />} />
+          <Route path="coordination" element={<CoordinationPage />} />
           <Route path="volunteers" element={<VolunteersPage />} />
           <Route path="vehicles" element={<VehiclesPage />} />
           <Route path="supplies" element={<SuppliesPage />} />
           <Route path="detection" element={<DetectionPage />} />
           <Route path="alerts" element={<AlertsPage />} />
           <Route path="sync" element={<SyncPage />} />
+          <Route path="analytics" element={<AnalyticsPage />} />
+          <Route path="audit" element={<AuditPage />} />
           <Route path="field" element={<FieldAppPage />} />
           <Route path="settings" element={<SettingsPage />} />
         </Route>

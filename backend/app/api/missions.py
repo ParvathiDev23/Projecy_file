@@ -15,6 +15,7 @@ from backend.app.schemas.schemas import (
 )
 from backend.app.routing.engine import RoutingEngine
 from backend.app.services.safety_engine import SafetyEngine
+from backend.app.services.ws_manager import manager
 
 router = APIRouter(prefix="/api/missions", tags=["Relief Missions"])
 
@@ -146,6 +147,7 @@ def create_mission(payload: MissionCreate, db: Session = Depends(get_db)):
 
     db.commit()
     db.refresh(new_mission)
+    manager.broadcast_sync("MISSION_CREATED", {"mission_id": mission_id})
     return format_mission_response(new_mission, db)
 
 @router.get("/{mission_id}", response_model=MissionResponse)
@@ -237,6 +239,7 @@ def assign_mission_resources(
 
     db.commit()
     db.refresh(m)
+    manager.broadcast_sync("MISSION_ASSIGNED", {"mission_id": mission_id})
 
     return {
         "status": "success",
@@ -322,6 +325,7 @@ def update_mission_status(
     db.add(audit)
     db.commit()
     db.refresh(m)
+    manager.broadcast_sync("MISSION_UPDATED", {"mission_id": mission_id, "status": m.status})
 
     return format_mission_response(m, db)
 

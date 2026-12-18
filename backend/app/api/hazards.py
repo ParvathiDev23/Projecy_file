@@ -8,6 +8,7 @@ from backend.app.database.database import get_db
 from backend.app.models.models import HazardEvent, RoadSegment, AlertItem, AuditRecord
 from backend.app.schemas.schemas import HazardCreate, HazardConfirmReject, HazardResponse
 from backend.app.routing.rerouting import DynamicReroutingService
+from backend.app.services.ws_manager import manager
 
 router = APIRouter(prefix="/api/hazards", tags=["Hazards"])
 
@@ -77,6 +78,7 @@ def create_hazard(payload: HazardCreate, db: Session = Depends(get_db)):
 
     db.commit()
     db.refresh(new_hazard)
+    manager.broadcast_sync("HAZARD_CREATED", {"id": hazard_id})
     return new_hazard
 
 @router.get("/{hazard_id}", response_model=HazardResponse)
@@ -135,6 +137,7 @@ def confirm_hazard(hazard_id: str, payload: HazardConfirmReject, db: Session = D
     )
     db.add(audit)
     db.commit()
+    manager.broadcast_sync("HAZARD_CONFIRMED", {"id": hazard_id, "reroutes": len(reroute_results)})
 
     return {
         "status": "success",
@@ -171,6 +174,7 @@ def reject_hazard(hazard_id: str, payload: HazardConfirmReject, db: Session = De
     )
     db.add(audit)
     db.commit()
+    manager.broadcast_sync("HAZARD_REJECTED", {"id": hazard_id})
 
     return {"status": "success", "message": f"Hazard {hazard_id} marked as REJECTED."}
 

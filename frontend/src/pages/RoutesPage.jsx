@@ -9,6 +9,9 @@ export default function RoutesPage() {
   const [missions, setMissions] = useState([]);
   const [selectedRoute, setSelectedRoute] = useState(null);
   const [rerouteResult, setRerouteResult] = useState(null);
+  const [regionStatus, setRegionStatus] = useState(null);
+  const [mapClickMode, setMapClickMode] = useState("none"); // "none", "origin", "destination"
+  const [generating, setGenerating] = useState(false);
 
   const [form, setForm] = useState({
     origin_name: "",
@@ -23,26 +26,61 @@ export default function RoutesPage() {
     w_risk: 8.0
   });
 
-  useEffect(() => {
-    loadData();
-  }, []);
-
   const loadData = async () => {
     try {
-      const [rRes, roadRes, mRes] = await Promise.all([
+      const [rRes, roadRes, mRes, regRes] = await Promise.all([
         api.getRoutes(),
         api.getRoads(),
-        api.getMissions()
+        api.getMissions(),
+        api.getRegionStatus()
       ]);
       setRoutes(rRes.data);
       setRoads(roadRes.data);
       setMissions(mRes.data);
+      setRegionStatus(regRes.data);
       if (rRes.data.length > 0 && !selectedRoute) {
         setSelectedRoute(rRes.data[0]);
+      }
+      if (roadRes.data.length > 0 && !form.origin_name && !form.destination_name) {
+        const firstRoad = roadRes.data[0];
+        const lastRoad = roadRes.data[roadRes.data.length - 1];
+        setForm(prev => ({
+          ...prev,
+          origin_name: prev.origin_name || firstRoad.name,
+          origin_lat: firstRoad.start_lat,
+          origin_lng: firstRoad.start_lng,
+          destination_name: prev.destination_name || lastRoad.name,
+          destination_lat: lastRoad.end_lat,
+          destination_lng: lastRoad.end_lng,
+        }));
       }
     } catch (e) {
       console.error(e);
     }
+  };
+
+  useEffect(() => {
+    loadData();
+    const onLive = () => loadData();
+    window.addEventListener("disaster-live-update", onLive);
+    return () => window.removeEventListener("disaster-live-update", onLive);
+  }, []);
+
+  const resolveEndpointCoords = async (name, fallbackLat, fallbackLng) => {
+    const matchedRoad = roads.find(r => r.name.toLowerCase() === name.trim().toLowerCase());
+    if (matchedRoad) {
+      return { lat: matchedRoad.start_lat, lng: matchedRoad.start_lng };
+    }
+    try {
+      const cityHint = regionStatus?.city_name ? `${name}, ${regionStatus.city_name.split(",")[0]}` : name;
+      const gRes = await api.geocodeLocation({ location: cityHint });
+      if (gRes.data?.latitude && gRes.data?.longitude) {
+        return { lat: gRes.data.latitude, lng: gRes.data.longitude };
+      }
+    } catch (e) {
+      // fall through to current form coords
+    }
+    return { lat: fallbackLat, lng: fallbackLng };
   };
 
   const handleGenerate = async (e) => {
@@ -51,13 +89,52 @@ export default function RoutesPage() {
       alert("Please enter both origin and destination locations.");
       return;
     }
+    setGenerating(true);
     try {
-      const res = await api.generateRoute(form);
-      loadData();
+      let payload = { ...form };
+      if (mapClickMode === "none") {
+        const [orig, dest] = await Promise.all([
+          resolveEndpointCoords(form.origin_name, form.origin_lat, form.origin_lng),
+          resolveEndpointCoords(form.destination_name, form.destination_lat, form.destination_lng),
+        ]);
+        payload = {
+          ...payload,
+          origin_lat: orig.lat,
+          origin_lng: orig.lng,
+          destination_lat: dest.lat,
+          destination_lng: dest.lng,
+        };
+        setForm(payload);
+      }
+      const res = await api.generateRoute(payload);
+      await loadData();
       setSelectedRoute(res.data);
+      setMapClickMode("none");
       alert(`Route ${res.data.route_id} generated! Distance: ${res.data.total_distance_km}km, ETA: ${res.data.estimated_time_min}min`);
     } catch (e) {
       alert("Error generating route: " + (e.response?.data?.detail || e.message));
+    } finally {
+      setGenerating(false);
+    }
+  };
+
+  const handleMapClick = ([lat, lng]) => {
+    if (mapClickMode === "origin") {
+      setForm(prev => ({
+        ...prev,
+        origin_name: `Map Point (${lat.toFixed(4)}, ${lng.toFixed(4)})`,
+        origin_lat: lat,
+        origin_lng: lng,
+      }));
+      setMapClickMode("none");
+    } else if (mapClickMode === "destination") {
+      setForm(prev => ({
+        ...prev,
+        destination_name: `Map Point (${lat.toFixed(4)}, ${lng.toFixed(4)})`,
+        destination_lat: lat,
+        destination_lng: lng,
+      }));
+      setMapClickMode("none");
     }
   };
 
@@ -165,32 +242,52 @@ export default function RoutesPage() {
               </div>
 
               <div className="form-group">
-                <label className="form-label">Origin Location</label>
-                <input required className="form-input" placeholder="e.g. Central Logistics Hub" value={form.origin_name} onChange={e => setForm({ ...form, origin_name: e.target.value })} />
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.25rem" }}>
+                  <label htmlFor="route-origin" className="form-label" style={{ margin: 0 }}>Origin Location</label>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    style={{ fontSize: "0.7rem", padding: "0.15rem 0.45rem" }}
+                    onClick={() => setMapClickMode(mapClickMode === "origin" ? "none" : "origin")}
+                  >
+                    {mapClickMode === "origin" ? "Click on map..." : "Pick on Map"}
+                  </button>
+                </div>
+                <input id="route-origin" name="origin_name" required className="form-input" placeholder="e.g. Gandhipuram or street name" value={form.origin_name} onChange={e => setForm({ ...form, origin_name: e.target.value })} />
               </div>
 
               <div className="form-group">
-                <label className="form-label">Destination Location</label>
-                <input required className="form-input" placeholder="e.g. Relief Camp Sector 4" value={form.destination_name} onChange={e => setForm({ ...form, destination_name: e.target.value })} />
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.25rem" }}>
+                  <label htmlFor="route-dest" className="form-label" style={{ margin: 0 }}>Destination Location</label>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    style={{ fontSize: "0.7rem", padding: "0.15rem 0.45rem" }}
+                    onClick={() => setMapClickMode(mapClickMode === "destination" ? "none" : "destination")}
+                  >
+                    {mapClickMode === "destination" ? "Click on map..." : "Pick on Map"}
+                  </button>
+                </div>
+                <input id="route-dest" name="destination_name" required className="form-input" placeholder="e.g. Mettupalayam or street name" value={form.destination_name} onChange={e => setForm({ ...form, destination_name: e.target.value })} />
               </div>
 
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "0.5rem", marginTop: "0.5rem" }}>
                 <div>
-                  <label className="form-label">w_dist</label>
-                  <input type="number" step="0.5" className="form-input" value={form.w_distance} onChange={e => setForm({ ...form, w_distance: parseFloat(e.target.value) })} />
+                  <label htmlFor="w-dist" className="form-label">w_dist</label>
+                  <input id="w-dist" type="number" step="0.5" className="form-input" value={form.w_distance} onChange={e => setForm({ ...form, w_distance: parseFloat(e.target.value) })} />
                 </div>
                 <div>
-                  <label className="form-label">w_time</label>
-                  <input type="number" step="0.5" className="form-input" value={form.w_time} onChange={e => setForm({ ...form, w_time: parseFloat(e.target.value) })} />
+                  <label htmlFor="w-time" className="form-label">w_time</label>
+                  <input id="w-time" type="number" step="0.5" className="form-input" value={form.w_time} onChange={e => setForm({ ...form, w_time: parseFloat(e.target.value) })} />
                 </div>
                 <div>
-                  <label className="form-label">w_risk</label>
-                  <input type="number" step="1.0" className="form-input" value={form.w_risk} onChange={e => setForm({ ...form, w_risk: parseFloat(e.target.value) })} />
+                  <label htmlFor="w-risk" className="form-label">w_risk</label>
+                  <input id="w-risk" type="number" step="1.0" className="form-input" value={form.w_risk} onChange={e => setForm({ ...form, w_risk: parseFloat(e.target.value) })} />
                 </div>
               </div>
 
-              <button type="submit" className="btn btn-primary" style={{ width: "100%", marginTop: "1rem" }}>
-                <Play size={14} /> Generate Route
+              <button type="submit" className="btn btn-primary" style={{ width: "100%", marginTop: "1rem" }} disabled={generating}>
+                <Play size={14} /> {generating ? "Calculating Route..." : "Generate Route"}
               </button>
             </form>
           </div>
@@ -268,6 +365,9 @@ export default function RoutesPage() {
               <DisasterMap
                 roads={roads}
                 activeRoutes={routes.filter(r => r.status === "ACTIVE" || r.status === "INVALIDATED")}
+                center={regionStatus ? [regionStatus.latitude, regionStatus.longitude] : null}
+                onRoadStatusToggle={(id, st) => (st === "BLOCKED" ? handleSimulateBlockage(id) : handleUnblock(id))}
+                onMapClick={handleMapClick}
               />
             </div>
           </div>

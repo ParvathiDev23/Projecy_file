@@ -18,12 +18,15 @@ export default function HazardsPage() {
     latitude: 11.0168,
     longitude: 76.9558,
     source: "Manual report",
-    affected_road_segment_id: "R-101",
+    affected_road_segment_id: "",
     status: "UNCONFIRMED"
   });
 
   useEffect(() => {
     loadData();
+    const onLive = () => loadData();
+    window.addEventListener("disaster-live-update", onLive);
+    return () => window.removeEventListener("disaster-live-update", onLive);
   }, []);
 
   const loadData = async () => {
@@ -34,6 +37,15 @@ export default function HazardsPage() {
       ]);
       setHazards(hRes.data);
       setRoads(rRes.data);
+      if (rRes.data.length > 0 && !createForm.affected_road_segment_id) {
+        const r0 = rRes.data[0];
+        setCreateForm(prev => ({
+          ...prev,
+          affected_road_segment_id: r0.segment_id,
+          latitude: (r0.start_lat + r0.end_lat) / 2.0,
+          longitude: (r0.start_lng + r0.end_lng) / 2.0,
+        }));
+      }
     } catch (e) {
       console.error(e);
     }

@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from backend.app.database.database import get_db
 from backend.app.models.models import Volunteer, AuditRecord
 from backend.app.schemas.schemas import VolunteerCreate, VolunteerResponse
+from backend.app.services.geocoding_service import GeocodingService
 
 router = APIRouter(prefix="/api/volunteers", tags=["Volunteers"])
 
@@ -42,14 +43,17 @@ def list_volunteers(
 @router.post("", response_model=VolunteerResponse)
 def create_volunteer(payload: VolunteerCreate, db: Session = Depends(get_db)):
     vid = payload.volunteer_id or f"VOL-{uuid.uuid4().hex[:8].upper()}"
+    lat, lng = GeocodingService.resolve_entity_coordinates(
+        db, payload.current_location, payload.latitude, payload.longitude, ["Command Station"]
+    )
     v = Volunteer(
         volunteer_id=vid,
         name=payload.name,
         phone=payload.phone or "",
         skills=json.dumps(payload.skills or []),
         current_location=payload.current_location or "Command Station",
-        latitude=payload.latitude,
-        longitude=payload.longitude,
+        latitude=lat,
+        longitude=lng,
         availability=payload.availability,
         status=payload.status,
         updated_at=datetime.datetime.utcnow()

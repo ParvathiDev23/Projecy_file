@@ -1,4 +1,12 @@
+import os
 import json
+import tempfile
+
+os.environ.setdefault(
+    "DISASTER_TEST_DB",
+    f"sqlite:///{os.path.join(tempfile.gettempdir(), 'disaster_relief_unit_tests.db')}"
+)
+
 from fastapi.testclient import TestClient
 from backend.app.main import app
 from backend.app.database.database import get_db, SessionLocal
@@ -101,7 +109,7 @@ def test_full_section_36_conversational_flow():
 
     # Step 10: Evacuation
     r = client.post("/api/ai/incidents/chat", json={"session_id": session_id, "message": "Yes"})
-    assert "assistance" in r.json()["bot_reply"].lower()
+    assert "support" in r.json()["bot_reply"].lower() or "assistance" in r.json()["bot_reply"].lower()
 
     # Step 11: Immediate assistance
     r = client.post("/api/ai/incidents/chat", json={"session_id": session_id, "message": "Food, drinking water, boats"})

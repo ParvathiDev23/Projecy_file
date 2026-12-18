@@ -134,6 +134,21 @@ function MapViewReset({ center, zoom }) {
   );
 }
 
+// Sub-component to dynamically pan the map when city/center changes
+function MapAutoViewport({ center, zoom }) {
+  const map = useMap();
+  const prevKey = useRef("");
+  useEffect(() => {
+    if (!center || center.length < 2) return;
+    const key = `${Number(center[0]).toFixed(4)},${Number(center[1]).toFixed(4)},${zoom}`;
+    if (prevKey.current && prevKey.current !== key) {
+      map.flyTo(center, zoom, { duration: 0.9 });
+    }
+    prevKey.current = key;
+  }, [center, zoom, map]);
+  return null;
+}
+
 // Click handler sub-component
 function MapEvents({ onMapClick }) {
   useMapEvents({
@@ -165,7 +180,18 @@ export default function DisasterMap({
   onRefresh,
   onMapClick,
 }) {
-  const defaultCenter = center || (incidentLocation ? [incidentLocation.latitude || incidentLocation[0], incidentLocation.longitude || incidentLocation[1]] : [11.0168, 76.9558]);
+  const inferredCenter =
+    center ||
+    (incidentLocation
+      ? [incidentLocation.latitude || incidentLocation[0], incidentLocation.longitude || incidentLocation[1]]
+      : roads.length > 0
+      ? [roads[0].start_lat, roads[0].start_lng]
+      : vehicles.length > 0
+      ? [vehicles[0].latitude, vehicles[0].longitude]
+      : disasters.length > 0
+      ? [disasters[0].latitude, disasters[0].longitude]
+      : [11.0168, 76.9558]);
+  const defaultCenter = inferredCenter;
   const containerRef = useRef(null);
 
   // Basemap selection: "satellite-labels"
@@ -286,7 +312,7 @@ export default function DisasterMap({
       {/* Main Leaflet Map Container */}
       <MapContainer
         center={defaultCenter}
-        zoom={12}
+        zoom={zoom}
         minZoom={3}
         maxZoom={20}
         attributionControl={false}
@@ -295,9 +321,10 @@ export default function DisasterMap({
         touchZoom={true}
         doubleClickZoom={true}
       >
+        <MapAutoViewport center={defaultCenter} zoom={zoom} />
         {/* Helper to center view */}
         <div style={{ position: "absolute", bottom: "16px", left: "16px", zIndex: 1000 }}>
-          <MapViewReset center={defaultCenter} zoom={12} />
+          <MapViewReset center={defaultCenter} zoom={zoom} />
         </div>
 
         {/* ========================================================================= */}
@@ -348,10 +375,17 @@ export default function DisasterMap({
             opacity = 0.7;
           }
 
-          const positions = [
-            [road.start_lat, road.start_lng],
-            [road.end_lat, road.end_lng],
-          ];
+          const parsedGeom =
+            typeof road.geometry === "string"
+              ? (() => { try { return JSON.parse(road.geometry); } catch { return []; } })()
+              : road.geometry;
+          const positions =
+            Array.isArray(parsedGeom) && parsedGeom.length >= 2
+              ? parsedGeom
+              : [
+                  [road.start_lat, road.start_lng],
+                  [road.end_lat, road.end_lng],
+                ];
 
           return (
             <Polyline
@@ -478,38 +512,62 @@ export default function DisasterMap({
           );
         })}
 
-        {/* 3. Disaster Incidents */}
-        {disasters.map((d) => (
-          <Marker key={d.id} position={[d.latitude, d.longitude]} icon={getDisasterIcon(d)}>
-            <Popup>
-              <div style={{ fontSize: "13px", lineHeight: "1.5" }}>
-                <span
-                  style={{
-                    background:
-                      d.severity === "CRITICAL"
-                        ? "#ef4444"
-                        : d.severity === "HIGH"
-                        ? "#f97316"
-                        : d.severity === "LOW"
-                        ? "#22c55e"
-                        : "#eab308",
-                    color: "white",
-                    padding: "2px 6px",
-                    borderRadius: "4px",
-                    fontSize: "10px",
-                    fontWeight: "bold",
-                    letterSpacing: "0.05em",
+        {/* 3. Disaster Incidents & Impact Boundaries */}
+        {disasters.map((d) => {
+          const poly = Array.isArray(d.affected_polygon)
+            ? d.affected_polygon
+            : (() => { try { return JSON.parse(d.affected_polygon || "[]"); } catch { return []; } })();
+          return (
+            <React.Fragment key={d.id}>
+              {poly.length >= 3 && (
+                <Polygon
+                  positions={poly}
+                  pathOptions={{
+                    color: d.severity === "CRITICAL" ? "#ef4444" : "#f97316",
+                    fillColor: d.severity === "CRITICAL" ? "#ef4444" : "#f97316",
+                    fillOpacity: 0.16,
+                    weight: 1.5,
+                    dashArray: "4, 4",
                   }}
-                >
-                  {d.severity} DISASTER
-                </span>
-                <h4 style={{ margin: "6px 0 2px", color: "#f8fafc" }}>{d.disaster_type}</h4>
-                <p style={{ margin: "0 0 4px", color: "#94a3b8", fontSize: "12px" }}>{d.location_name}</p>
-                {d.description && <p style={{ fontSize: "12px", margin: 0, color: "#cbd5e1" }}>{d.description}</p>}
-              </div>
-            </Popup>
-          </Marker>
-        ))}
+                />
+              )}
+              <Marker position={[d.latitude, d.longitude]} icon={getDisasterIcon(d)}>
+                <Popup>
+                  <div style={{ fontSize: "13px", lineHeight: "1.5" }}>
+                    <span
+                      style={{
+                        background:
+                          d.severity === "CRITICAL"
+                            ? "#ef4444"
+                            : d.severity === "HIGH"
+                            ? "#f97316"
+                            : d.severity === "LOW"
+                            ? "#22c55e"
+                            : "#eab308",
+                        color: "white",
+                        padding: "2px 6px",
+                        borderRadius: "4px",
+                        fontSize: "10px",
+                        fontWeight: "bold",
+                        letterSpacing: "0.05em",
+                      }}
+                    >
+                      {d.severity} DISASTER
+                    </span>
+                    <h4 style={{ margin: "6px 0 2px", color: "#f8fafc" }}>{d.disaster_type}</h4>
+                    <p style={{ margin: "0 0 4px", color: "#94a3b8", fontSize: "12px" }}>{d.location_name}</p>
+                    {d.affected_area_km2 > 0 && (
+                      <p style={{ margin: "0 0 4px", fontSize: "11px", color: "#38bdf8" }}>
+                        Area: {d.affected_area_km2} km² | Est. Affected: {d.estimated_population || d.reported_population || 0}
+                      </p>
+                    )}
+                    {d.description && <p style={{ fontSize: "12px", margin: 0, color: "#cbd5e1" }}>{d.description}</p>}
+                  </div>
+                </Popup>
+              </Marker>
+            </React.Fragment>
+          );
+        })}
 
         {/* 4. Hazard Markers (Real backend data) */}
         {hazards.map((h) => (

@@ -276,11 +276,11 @@ class GeocodingService:
                 cls._cache[cache_key] = res
                 return res
 
-        # 5. External Geocoder (OSM Nominatim) with fast timeout
+        # 5. External Geocoder (OSM Nominatim, then Photon fallback) with fast timeout
         try:
             url = f"https://nominatim.openstreetmap.org/search?q={urllib.parse.quote(query_str)}&format=json&limit=1"
             headers = {"User-Agent": "DisasterReliefAutonomousRouting/1.0 (emergency-coord)"}
-            resp = requests.get(url, headers=headers, timeout=2.0)
+            resp = requests.get(url, headers=headers, timeout=4.0)
             if resp.status_code == 200:
                 data = resp.json()
                 if data and len(data) > 0:
@@ -303,6 +303,34 @@ class GeocodingService:
         except Exception:
             pass
 
+        try:
+            p_url = f"https://photon.komoot.io/api/?q={urllib.parse.quote(query_str)}&limit=1"
+            headers = {"User-Agent": "DisasterReliefAutonomousRouting/1.0 (emergency-coord)"}
+            resp = requests.get(p_url, headers=headers, timeout=4.0)
+            if resp.status_code == 200:
+                feats = resp.json().get("features", [])
+                if feats:
+                    coords = feats[0].get("geometry", {}).get("coordinates", [])
+                    props = feats[0].get("properties", {})
+                    if len(coords) >= 2:
+                        lon, lat = float(coords[0]), float(coords[1])
+                        parts = [p for p in [props.get("name"), props.get("city") or props.get("county"), props.get("state"), props.get("country")] if p]
+                        display_name = ", ".join(parts) or query_str
+                        res = {
+                            "location_name": props.get("name") or query_str.title(),
+                            "formatted_address": display_name,
+                            "latitude": lat,
+                            "longitude": lon,
+                            "confidence": 0.85,
+                            "is_ambiguous": False,
+                            "ambiguity_message": None,
+                            "suggestions": []
+                        }
+                        cls._cache[cache_key] = res
+                        return res
+        except Exception:
+            pass
+
         # 6. Fallback if unresolvable
         return {
             "location_name": query_str,
@@ -314,3 +342,27 @@ class GeocodingService:
             "ambiguity_message": f"Could not confirm location for '{query_str}'. Please confirm on the map or provide city.",
             "suggestions": []
         }
+
+    @classmethod
+    def resolve_entity_coordinates(
+        cls,
+        db: Any,
+        location_text: Optional[str],
+        lat: Optional[float],
+        lng: Optional[float],
+        default_labels: Optional[List[str]] = None
+    ) -> Tuple[float, float]:
+        """Resolves real coordinates for an entity when location text is supplied with default placeholder coords."""
+        from backend.app.models.models import RegionState
+        is_placeholder = lat is None or lng is None or (abs(lat - 11.0168) < 1e-4 and abs(lng - 76.9558) < 1e-4)
+        defaults = {s.lower() for s in (default_labels or [])}
+        loc = (location_text or "").strip()
+        if is_placeholder and loc and loc.lower() not in defaults:
+            geo = cls.resolve_location(loc)
+            if geo.get("latitude") is not None and geo.get("longitude") is not None:
+                return float(geo["latitude"]), float(geo["longitude"])
+        if is_placeholder:
+            region = db.query(RegionState).filter(RegionState.id == "active").first()
+            if region:
+                return float(region.latitude), float(region.longitude)
+        return float(lat or 11.0168), float(lng or 76.9558)

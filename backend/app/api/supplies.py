@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from backend.app.database.database import get_db
 from backend.app.models.models import Supply
 from backend.app.schemas.schemas import SupplyCreate, SupplyResponse
+from backend.app.services.geocoding_service import GeocodingService
 
 router = APIRouter(prefix="/api/supplies", tags=["Supplies"])
 
@@ -25,6 +26,9 @@ def list_supplies(
 @router.post("", response_model=SupplyResponse)
 def create_supply(payload: SupplyCreate, db: Session = Depends(get_db)):
     sid = payload.supply_id or f"SUP-{uuid.uuid4().hex[:8].upper()}"
+    lat, lng = GeocodingService.resolve_entity_coordinates(
+        db, payload.warehouse_location, payload.latitude, payload.longitude, ["Central Depot", "Central Depot A"]
+    )
     s = Supply(
         supply_id=sid,
         item_type=payload.item_type,
@@ -32,8 +36,8 @@ def create_supply(payload: SupplyCreate, db: Session = Depends(get_db)):
         quantity=payload.quantity,
         unit=payload.unit,
         warehouse_location=payload.warehouse_location or "Central Depot",
-        latitude=payload.latitude,
-        longitude=payload.longitude,
+        latitude=lat,
+        longitude=lng,
         expiry_date=payload.expiry_date,
         availability_status=payload.availability_status,
         updated_at=datetime.datetime.utcnow()

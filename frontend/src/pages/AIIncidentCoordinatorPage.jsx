@@ -56,6 +56,9 @@ export default function AIIncidentCoordinatorPage() {
   useEffect(() => {
     loadMapData();
     loadActiveIncidentDraft();
+    const onLive = () => loadMapData();
+    window.addEventListener("disaster-live-update", onLive);
+    return () => window.removeEventListener("disaster-live-update", onLive);
   }, []);
 
   useEffect(() => {
@@ -765,6 +768,9 @@ export default function AIIncidentCoordinatorPage() {
               placeholder="Type message in English, Tamil, or Thanglish..."
               value={inputMessage}
               onChange={(e) => setInputMessage(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && e.nativeEvent?.isComposing) e.preventDefault();
+              }}
               disabled={loading}
               style={{ fontSize: "0.8125rem", padding: "0.5rem 0.75rem" }}
             />

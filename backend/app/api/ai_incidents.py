@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from backend.app.database.database import get_db
 from backend.app.models.models import (
     IncidentDraft, DisasterEvent, HazardEvent, Mission, RoutePlan,
-    Vehicle, Volunteer, Supply, AlertItem, AuditRecord, RoadSegment
+    Vehicle, Volunteer, Supply, AlertItem, AuditRecord, RoadSegment, RegionState
 )
 from backend.app.ai.providers import get_ai_provider, AIStructuredIncidentPlan, get_llm_config_status, classify_llm_error
 from backend.app.services.geocoding_service import GeocodingService
@@ -22,6 +22,7 @@ from backend.app.services.population_engine import PopulationEstimationEngine
 from backend.app.services.resource_engine import ResourcePlanningEngine
 from backend.app.services.volunteer_routing import HazardAwareVolunteerRoutingService
 from backend.app.services.safety_engine import SafetyEngine
+from backend.app.services.ws_manager import manager
 
 from backend.app.services.question_engine import DisasterQuestionEngine, DISASTER_OPTIONS
 
@@ -249,35 +250,38 @@ def incident_coordinator_chat(
         updated_answers["emergency_support"] = emergency_support_payload
         updated_answers["immediate_assistance"] = message
 
-    # 1b. Server-Side AI Intelligence: Utilize server-side LLM provider (Gemini) with backend/.env key
-    provider = get_ai_provider()
+    # 1b. Server-Side AI Intelligence: Invoke LLM when freeform narrative or unresolved step requires extraction
     llm_error = None
-    try:
-        ai_res = provider.generate_chat_response(conv_history, current_data, message)
-        if ai_res:
-            if ai_res.backend_config_error:
-                llm_error = ai_res.backend_config_error
-            if ai_res.incident:
-                inc = ai_res.incident
-                if not updated_answers.get("disaster_type") and inc.disaster_type and current_step == "disaster_type":
-                    updated_answers["disaster_type"] = inc.disaster_type
-                if not updated_answers.get("severity") and inc.severity and current_step == "severity":
-                    updated_answers["severity"] = inc.severity
-                if not updated_answers.get("reported_population") and inc.reported_population and current_step in ["affected_population", "impact"]:
-                    updated_answers["reported_population"] = inc.reported_population
-                if not updated_answers.get("stranded_population") and inc.stranded_population and current_step in ["stranded_population", "impact"]:
-                    updated_answers["stranded_population"] = inc.stranded_population
-                if not updated_answers.get("injured_population") and inc.injured_population:
-                    updated_answers["injured_population"] = inc.injured_population
-                if inc.evacuation_required is not None and "evacuation_required" not in updated_answers and current_step == "evacuation_required":
-                    updated_answers["evacuation_required"] = inc.evacuation_required
-    except Exception as e:
-        classified = classify_llm_error(e, os.getenv("LLM_PROVIDER", "gemini"), os.getenv("LLM_MODEL", "gemini-3.8-flash"))
-        logger.error(f"[AI INCIDENTS CHAT ERROR] {classified}")
-        import sys
-        sys.stderr.write(f"\n[AI INCIDENTS CHAT ERROR] {classified}\n")
-        sys.stderr.flush()
-        llm_error = classified
+    step_resolved = bool(updated_answers.get(current_step)) or (updated_answers != answers)
+    needs_llm = (not step_resolved) or len(message.split()) > 6
+    if needs_llm:
+        provider = get_ai_provider()
+        try:
+            ai_res = provider.generate_chat_response(conv_history, current_data, message)
+            if ai_res:
+                if ai_res.backend_config_error:
+                    llm_error = ai_res.backend_config_error
+                if ai_res.incident:
+                    inc = ai_res.incident
+                    if not updated_answers.get("disaster_type") and inc.disaster_type and current_step == "disaster_type":
+                        updated_answers["disaster_type"] = inc.disaster_type
+                    if not updated_answers.get("severity") and inc.severity and current_step == "severity":
+                        updated_answers["severity"] = inc.severity
+                    if not updated_answers.get("reported_population") and inc.reported_population and current_step in ["affected_population", "impact"]:
+                        updated_answers["reported_population"] = inc.reported_population
+                    if not updated_answers.get("stranded_population") and inc.stranded_population and current_step in ["stranded_population", "impact"]:
+                        updated_answers["stranded_population"] = inc.stranded_population
+                    if not updated_answers.get("injured_population") and inc.injured_population:
+                        updated_answers["injured_population"] = inc.injured_population
+                    if inc.evacuation_required is not None and "evacuation_required" not in updated_answers and current_step == "evacuation_required":
+                        updated_answers["evacuation_required"] = inc.evacuation_required
+        except Exception as e:
+            classified = classify_llm_error(e, os.getenv("LLM_PROVIDER", "gemini"), os.getenv("LLM_MODEL", "gemini-3.8-flash"))
+            logger.error(f"[AI INCIDENTS CHAT ERROR] {classified}")
+            import sys
+            sys.stderr.write(f"\n[AI INCIDENTS CHAT ERROR] {classified}\n")
+            sys.stderr.flush()
+            llm_error = classified
 
     # 2. Location geocoding if district or town are updated
     ambiguity_message = None
@@ -655,6 +659,7 @@ def update_incident_draft(
     )
     db.add(audit)
     db.commit()
+    manager.broadcast_sync("INCIDENT_CONFIRMED", {"disaster_id": disaster_id, "mission_id": mission_id})
 
     return {"status": "success", "message": "Incident draft updated."}
 
@@ -765,11 +770,13 @@ def confirm_and_create_incident(
         progress_notes=f"Auto-generated by AI Incident Coordinator. Target: {disaster.location_name}."
     )
 
-    # Use volunteer origin if provided
+    # Use volunteer origin if provided, else active regional depot
     vol_origin = incident_data.get("volunteer_origin") or mission_data.get("volunteer_origin")
-    pickup_name = "Central Logistics Depot"
-    pickup_lat = 11.0168
-    pickup_lng = 76.9558
+    default_supply = db.query(Supply).first()
+    active_region = db.query(RegionState).filter(RegionState.id == "active").first()
+    pickup_name = (default_supply.warehouse_location if default_supply else None) or "Central Logistics Depot"
+    pickup_lat = float(default_supply.latitude if default_supply else (active_region.latitude if active_region else 11.0168))
+    pickup_lng = float(default_supply.longitude if default_supply else (active_region.longitude if active_region else 76.9558))
     if vol_origin and str(vol_origin).lower() not in ["central logistics depot", "depot"]:
         geo_vol = GeocodingService.resolve_location(str(vol_origin))
         if geo_vol.get("latitude") and geo_vol.get("longitude"):
@@ -868,6 +875,7 @@ def confirm_and_create_incident(
     ))
 
     db.commit()
+    manager.broadcast_sync("INCIDENT_CONFIRMED", {"disaster_id": disaster_id, "mission_id": mission_id})
 
     return {
         "status": "success",

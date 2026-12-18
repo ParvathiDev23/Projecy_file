@@ -12,7 +12,9 @@ import {
   ExternalLink,
   ArrowRight,
   FileSearch,
-  ClipboardList
+  ClipboardList,
+  Globe,
+  CloudRain
 } from "lucide-react";
 import { api } from "../services/api";
 import DisasterMap from "../components/DisasterMap";
@@ -26,18 +28,14 @@ export default function DashboardPage() {
   const [routes, setRoutes] = useState([]);
   const [vehicles, setVehicles] = useState([]);
   const [alerts, setAlerts] = useState([]);
+  const [regionStatus, setRegionStatus] = useState(null);
+  const [bootstrapping, setBootstrapping] = useState(false);
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
 
-  useEffect(() => {
-    loadData();
-    const timer = setInterval(loadData, 8000);
-    return () => clearInterval(timer);
-  }, []);
-
   const loadData = async () => {
     try {
-      const [anRes, disRes, hazRes, misRes, roadRes, rtsRes, vehRes, altRes] = await Promise.all([
+      const [anRes, disRes, hazRes, misRes, roadRes, rtsRes, vehRes, altRes, regRes] = await Promise.all([
         api.getAnalytics(),
         api.getDisasters(),
         api.getHazards(),
@@ -45,7 +43,8 @@ export default function DashboardPage() {
         api.getRoads(),
         api.getRoutes(),
         api.getVehicles(),
-        api.getAlerts({ is_read: false })
+        api.getAlerts({ is_read: false }),
+        api.getRegionStatus()
       ]);
       setAnalytics(anRes.data);
       setDisasters(disRes.data);
@@ -55,10 +54,42 @@ export default function DashboardPage() {
       setRoutes(rtsRes.data);
       setVehicles(vehRes.data);
       setAlerts(altRes.data.slice(0, 3));
+      setRegionStatus(regRes.data);
     } catch (e) {
       console.error("Dashboard data load error", e);
     } finally {
       setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadData();
+    const onLive = () => loadData();
+    window.addEventListener("disaster-live-update", onLive);
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") {
+        loadData();
+      }
+    }, 8000);
+    return () => {
+      window.removeEventListener("disaster-live-update", onLive);
+      clearInterval(timer);
+    };
+  }, []);
+
+  const handleQuickBootstrap = async () => {
+    setBootstrapping(true);
+    try {
+      await api.bootstrapRegion({
+        city: regionStatus?.city_name || "Coimbatore, Tamil Nadu, India",
+        include_operational_scenario: true,
+        sync_feeds: true
+      });
+      await loadData();
+    } catch (e) {
+      alert("Error loading live city data: " + (e.response?.data?.detail || e.message));
+    } finally {
+      setBootstrapping(false);
     }
   };
 
@@ -117,6 +148,37 @@ export default function DashboardPage() {
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "1.5rem" }}>
+      {/* Live Regional Weather & Empty Road Prompt */}
+      {roads.length === 0 ? (
+        <div className="card" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderColor: "rgba(0, 191, 255, 0.4)", background: "rgba(0, 191, 255, 0.08)" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
+            <Globe size={22} color="#00BFFF" />
+            <div>
+              <strong style={{ fontSize: "0.95rem" }}>Regional Road Network Not Loaded</strong>
+              <div style={{ fontSize: "0.8rem", color: "var(--text-secondary)" }}>
+                Load real OpenStreetMap streets, local emergency hubs, fleet, and live USGS/GDACS/Open-Meteo feeds for {regionStatus?.city_name || "Coimbatore"}.
+              </div>
+            </div>
+          </div>
+          <button type="button" className="btn btn-primary" onClick={handleQuickBootstrap} disabled={bootstrapping}>
+            {bootstrapping ? "Loading OSM Data..." : "Load Real City Data"}
+          </button>
+        </div>
+      ) : regionStatus?.weather?.temperature_c !== undefined && regionStatus?.weather?.temperature_c !== null && (
+        <div className="card" style={{ padding: "0.65rem 1rem", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.75rem" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", fontSize: "0.82rem" }}>
+            <CloudRain size={17} color="#00E5FF" />
+            <strong>{regionStatus.city_name}</strong>
+            <span style={{ color: "var(--text-secondary)" }}>
+              Temp: {regionStatus.weather.temperature_c}°C &bull; Precip: {regionStatus.weather.precipitation_mm} mm &bull; Wind: {regionStatus.weather.wind_kmh} km/h &bull; River Discharge: {regionStatus.weather.river_discharge_m3s} m³/s
+            </span>
+          </div>
+          <span className={`badge ${regionStatus.weather.flood_risk_level === "CRITICAL" ? "badge-critical" : regionStatus.weather.flood_risk_level === "HIGH" ? "badge-warning" : "badge-safe"}`}>
+            FLOOD RISK: {regionStatus.weather.flood_risk_level}
+          </span>
+        </div>
+      )}
+
       {/* Top Banner / Critical Alerts */}
       {alerts.length > 0 && (
         <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
@@ -259,6 +321,7 @@ export default function DashboardPage() {
               missions={missions}
               vehicles={vehicles}
               activeRoutes={routes.filter(r => r.status === "ACTIVE" || r.status === "INVALIDATED")}
+              center={regionStatus ? [regionStatus.latitude, regionStatus.longitude] : null}
               onConfirmHazard={handleConfirmHazard}
               onRejectHazard={handleRejectHazard}
               onRoadStatusToggle={handleRoadStatusToggle}

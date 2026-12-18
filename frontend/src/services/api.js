@@ -1,6 +1,7 @@
 import axios from "axios";
 
 export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:8000";
+export const WS_BASE_URL = API_BASE_URL.replace(/^http/, "ws") + "/ws";
 
 const client = axios.create({
   baseURL: API_BASE_URL,
@@ -88,12 +89,20 @@ export const api = {
 
   // AI & MARL
   getDetectionStatus: () => client.get("/api/detection/status"),
+  getDetectionSamples: () => client.get("/api/detection/samples"),
+  runSampleDetection: (data) => client.post("/api/detection/run-sample", data),
   uploadDetectionImage: (formData) => client.post("/api/detection/image", formData, {
     headers: { "Content-Type": "multipart/form-data" }
   }),
   convertToHazard: (data) => client.post("/api/detection/convert-to-hazard", data),
   getCoordinationStatus: () => client.get("/api/coordination/status"),
   getCoordinationRecommendation: (missionId, params) => client.post(`/api/coordination/recommend/${missionId}`, null, { params }),
+
+  // Live Region & Real-World Feeds
+  getRegionStatus: () => client.get("/api/live/region-status"),
+  bootstrapRegion: (data) => client.post("/api/live/bootstrap-region", data, { timeout: 60000 }),
+  syncExternalFeeds: (data) => client.post("/api/live/sync-external-feeds", data || {}, { timeout: 30000 }),
+  resetCleanState: () => client.post("/api/live/reset-clean"),
 
   // Alerts & Audit
   getAlerts: (params) => client.get("/api/alerts", { params }),

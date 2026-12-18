@@ -330,9 +330,9 @@ def classify_llm_error(error: Exception, provider_name: str = "gemini", model_na
     return f"{category}: {raw_str}"
 
 class GeminiProvider(AIProvider):
-    def __init__(self, api_key: str, model_name: str = "gemini-3.8-flash"):
+    def __init__(self, api_key: str, model_name: str = "gemini-3.5-flash-lite"):
         self.api_key = (api_key or "").strip()
-        self.model_name = model_name or "gemini-3.8-flash"
+        self.model_name = model_name or "gemini-3.5-flash-lite"
         self.fallback = LocalRuleBasedProvider()
 
     def generate_chat_response(
@@ -343,11 +343,11 @@ class GeminiProvider(AIProvider):
     ) -> AIStructuredIncidentPlan:
         # Check if API key is missing or set to placeholder
         if not self.api_key or self.api_key.strip() in ["YOUR_API_KEY", "your_api_key", ""]:
-            err_msg = "LLM provider configuration missing: LLM_API_KEY is not configured in backend/.env."
+            err_msg = "BACKEND CONFIGURATION ERROR: LLM_API_KEY is not configured in backend/.env."
             logger.error(f"[LLM CONFIG ERROR] {err_msg}")
-            sys.stderr.write(f"\n[BACKEND LLM ERROR] {err_msg}\n")
-            sys.stderr.flush()
-            raise RuntimeError(err_msg)
+            plan = self.fallback.generate_chat_response(messages, current_draft, user_input)
+            plan.backend_config_error = err_msg
+            return plan
 
         schema_template = {
             "incident": {
@@ -391,10 +391,12 @@ class GeminiProvider(AIProvider):
         succeeded_model = None
         quota_notice = None
 
-        # 1. Try modern Google GenAI Client
+        # 1. Try modern Google GenAI Client with explicit timeout
+        modern_sdk_available = False
         try:
             from google import genai
-            client = genai.Client(api_key=self.api_key)
+            modern_sdk_available = True
+            client = genai.Client(api_key=self.api_key, http_options={"timeout": 15000})
             for m in models_to_try:
                 try:
                     logger.info(f"[LLM] Requesting Gemini with model '{m}'...")
@@ -412,18 +414,19 @@ class GeminiProvider(AIProvider):
                     classified = classify_llm_error(m_err, "gemini", m, self.api_key)
                     if m == primary_model:
                         logger.error(f"[BACKEND LLM ERROR] Configured model '{primary_model}' failed: {classified}")
-                        sys.stderr.write(f"\n[BACKEND LLM ERROR] Configured model '{primary_model}' failed: {classified}\n")
-                        sys.stderr.flush()
                         last_error = m_err
                         quota_notice = f"Note: Configured model '{primary_model}' failed ({classified})."
                     else:
                         logger.warning(f"[LLM FALLBACK NOTICE] Fallback model '{m}' failed: {classified}")
+                    if "authentication failed" in classified.lower():
+                        last_error = m_err
+                        break
                     continue
         except ImportError as imp_err:
             last_error = imp_err
 
-        # 2. Try legacy GenerativeModel if modern SDK did not return text
-        if not raw_text:
+        # 2. Try legacy GenerativeModel only if modern SDK is unavailable
+        if not raw_text and not modern_sdk_available:
             try:
                 import google.generativeai as genai_legacy
                 genai_legacy.configure(api_key=self.api_key)
@@ -441,9 +444,9 @@ class GeminiProvider(AIProvider):
                         classified = classify_llm_error(m_err, "gemini-legacy", m, self.api_key)
                         if m == primary_model:
                             logger.error(f"[BACKEND LLM ERROR] Legacy configured model '{primary_model}' failed: {classified}")
-                            sys.stderr.write(f"\n[BACKEND LLM ERROR] Legacy configured model '{primary_model}' failed: {classified}\n")
-                            sys.stderr.flush()
                             last_error = m_err
+                        if "authentication failed" in classified.lower():
+                            break
                         continue
             except Exception as legacy_err:
                 if not last_error:
@@ -451,15 +454,17 @@ class GeminiProvider(AIProvider):
 
         if not raw_text:
             classified_err = classify_llm_error(last_error or RuntimeError("Gemini model generation returned empty response"), "gemini", primary_model, self.api_key)
-            logger.error(f"[LLM BACKEND ERROR] All model attempts failed: {classified_err}")
-            sys.stderr.write(f"\n[BACKEND LLM ERROR] All model attempts failed: {classified_err}\n")
-            sys.stderr.flush()
-            raise RuntimeError(classified_err)
+            logger.warning(f"[LLM FALLBACK] Using LocalRuleBasedProvider after Gemini failure: {classified_err}")
+            plan = self.fallback.generate_chat_response(messages, current_draft, user_input)
+            plan.backend_config_error = f"LLM fallback active: {classified_err}"
+            return plan
 
         if raw_text.startswith("```"):
             raw_text = re.sub(r"^```(?:json)?\n?", "", raw_text)
             raw_text = re.sub(r"\n?```$", "", raw_text)
         data = json.loads(raw_text)
+        if isinstance(data, list):
+            data = data[0] if (data and isinstance(data[0], dict)) else {}
         if not isinstance(data, dict):
             data = {}
         if isinstance(data.get("mission"), dict):
@@ -533,7 +538,7 @@ def get_llm_config_status() -> Dict[str, Any]:
     reload_backend_env()
     provider = os.getenv("LLM_PROVIDER", "gemini").lower()
     raw_key = os.getenv("LLM_API_KEY") or os.getenv("GEMINI_API_KEY") or os.getenv("OPENAI_API_KEY") or ""
-    model = os.getenv("LLM_MODEL", "gemini-3.8-flash")
+    model = os.getenv("LLM_MODEL", "gemini-3.5-flash-lite")
 
     is_configured = bool(raw_key and raw_key.strip() not in ["", "YOUR_API_KEY", "your_api_key"])
     error_msg = None
@@ -553,7 +558,7 @@ def get_ai_provider() -> AIProvider:
     reload_backend_env()
     provider_name = os.getenv("LLM_PROVIDER", "gemini").lower()
     api_key = os.getenv("LLM_API_KEY") or os.getenv("GEMINI_API_KEY") or os.getenv("OPENAI_API_KEY") or ""
-    model_name = os.getenv("LLM_MODEL", "gemini-3.8-flash")
+    model_name = os.getenv("LLM_MODEL", "gemini-3.5-flash-lite")
 
     if not api_key or api_key.strip() in ["", "YOUR_API_KEY", "your_api_key"]:
         logger.warning(

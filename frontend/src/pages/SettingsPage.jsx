@@ -1,13 +1,64 @@
 import React, { useState, useEffect } from "react";
-import { Settings, Cpu, Shield, Server } from "lucide-react";
+import { Settings, Cpu, Server, Globe, RefreshCw, Trash2 } from "lucide-react";
 import { api } from "../services/api";
 
 export default function SettingsPage() {
   const [modelStatus, setModelStatus] = useState(null);
+  const [regionStatus, setRegionStatus] = useState(null);
+  const [llmConfig, setLlmConfig] = useState(null);
+  const [busy, setBusy] = useState(false);
+
+  const loadSettings = async () => {
+    try {
+      const [mRes, rRes, lRes] = await Promise.all([
+        api.getDetectionStatus(),
+        api.getRegionStatus(),
+        api.getIncidentConfigStatus(),
+      ]);
+      setModelStatus(mRes.data);
+      setRegionStatus(rRes.data);
+      setLlmConfig(lRes.data);
+    } catch (e) {
+      console.error(e);
+    }
+  };
 
   useEffect(() => {
-    api.getDetectionStatus().then(res => setModelStatus(res.data)).catch(console.error);
+    loadSettings();
   }, []);
+
+  const handleReloadRegion = async () => {
+    setBusy(true);
+    try {
+      await api.bootstrapRegion({
+        city: regionStatus?.city_name || "Coimbatore, Tamil Nadu, India",
+        include_operational_scenario: true,
+        sync_feeds: true,
+      });
+      await loadSettings();
+      window.dispatchEvent(new CustomEvent("disaster-live-update", { detail: { type: "REGION_UPDATED" } }));
+      alert("Regional OSM roads, facilities, and live feeds reloaded!");
+    } catch (e) {
+      alert("Error reloading region: " + (e.response?.data?.detail || e.message));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleResetClean = async () => {
+    if (!window.confirm("Clear all operational rows (reset to empty 0-row benchmark state)?")) return;
+    setBusy(true);
+    try {
+      await api.resetCleanState();
+      await loadSettings();
+      window.dispatchEvent(new CustomEvent("disaster-live-update", { detail: { type: "STATE_RESET" } }));
+      alert("Database reset to clean 0-row state.");
+    } catch (e) {
+      alert("Error resetting database");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "1.5rem" }}>
@@ -68,8 +119,35 @@ export default function SettingsPage() {
             <div><strong>Frontend: </strong>React.js (Vite) + Leaflet OpenStreetMap</div>
             <div><strong>Routing Engine: </strong>Dijkstra & A* (G=V,E Graph Passability)</div>
             <div><strong>Safety Engine: </strong>8 Deterministic Rules (Physical Constraint Authority)</div>
-            <div><strong>Database State: </strong>Clean Production State (0 Preloaded/Mock Records)</div>
+            <div>
+              <strong>AI Coordinator LLM: </strong>
+              {llmConfig?.configured ? `${llmConfig.provider} (${llmConfig.model}) — Configured` : "Not Configured (Rule Fallback)"}
+            </div>
+            <div>
+              <strong>Active Region: </strong>
+              {regionStatus?.city_name || "Unset"} ({regionStatus?.counts?.roads || 0} OSM roads, {regionStatus?.counts?.disasters || 0} disasters)
+            </div>
           </div>
+        </div>
+      </div>
+
+      <div className="card">
+        <div className="card-header">
+          <div className="card-title">
+            <Globe size={18} color="#10b981" />
+            Live Geospatial Data & Benchmark Controls
+          </div>
+        </div>
+        <p style={{ fontSize: "0.82rem", color: "var(--text-secondary)", marginBottom: "1rem" }}>
+          Reload real OpenStreetMap street networks (OSRM), local emergency facilities (Photon/Nominatim), and live USGS/GDACS/Open-Meteo feeds, or reset to a clean empty database state.
+        </p>
+        <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap" }}>
+          <button type="button" className="btn btn-primary" onClick={handleReloadRegion} disabled={busy}>
+            <RefreshCw size={15} /> Reload Live Regional Data
+          </button>
+          <button type="button" className="btn btn-danger" onClick={handleResetClean} disabled={busy}>
+            <Trash2 size={15} /> Reset to Clean Empty State
+          </button>
         </div>
       </div>
     </div>

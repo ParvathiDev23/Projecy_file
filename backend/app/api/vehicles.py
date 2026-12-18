@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from backend.app.database.database import get_db
 from backend.app.models.models import Vehicle, AuditRecord
 from backend.app.schemas.schemas import VehicleCreate, VehicleResponse
+from backend.app.services.geocoding_service import GeocodingService
 
 router = APIRouter(prefix="/api/vehicles", tags=["Vehicles"])
 
@@ -25,14 +26,17 @@ def list_vehicles(
 @router.post("", response_model=VehicleResponse)
 def create_vehicle(payload: VehicleCreate, db: Session = Depends(get_db)):
     vid = payload.vehicle_id or f"VEH-{uuid.uuid4().hex[:8].upper()}"
+    lat, lng = GeocodingService.resolve_entity_coordinates(
+        db, payload.current_location, payload.latitude, payload.longitude, ["Central Logistics Hub"]
+    )
     v = Vehicle(
         vehicle_id=vid,
         vehicle_name=payload.vehicle_name,
         vehicle_type=payload.vehicle_type,
         capacity_tonnes=payload.capacity_tonnes,
         current_location=payload.current_location or "Central Logistics Hub",
-        latitude=payload.latitude,
-        longitude=payload.longitude,
+        latitude=lat,
+        longitude=lng,
         fuel_level=payload.fuel_level,
         availability=payload.availability,
         updated_at=datetime.datetime.utcnow()

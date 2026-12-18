@@ -43,6 +43,7 @@ class RoadSegment(Base):
     availability = Column(String(32), default="OPEN") # OPEN, RISKY, BLOCKED, UNKNOWN
     road_type = Column(String(64), default="ARTERIAL") # HIGHWAY, ARTERIAL, LOCAL, BRIDGE, UNPAVED
     capacity_tonnes = Column(Float, default=10.0)
+    geometry = Column(Text, default="[]") # JSON list of [lat, lng] coordinates along street curve
     updated_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow)
 
     hazards = relationship("HazardEvent", back_populates="affected_segment")
@@ -219,4 +220,15 @@ class IncidentDraft(Base):
     conversation_history = Column(Text, default="[]") # JSON list of messages
     draft_data = Column(Text, default="{}") # Structured JSON
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow)
+
+class RegionState(Base):
+    __tablename__ = "region_states"
+
+    id = Column(String(32), primary_key=True, default="active")
+    city_name = Column(String(255), default="Coimbatore, Tamil Nadu, India")
+    latitude = Column(Float, default=11.0168)
+    longitude = Column(Float, default=76.9558)
+    weather_json = Column(Text, default="{}")
+    last_feed_sync = Column(DateTime, nullable=True)
     updated_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow)

@@ -35,3 +35,7 @@ frontend/dist/
 Thumbs.db
 .vscode/
 .idea/
+
+# Runtime generated media & temporary test uploads
+static/uploads/
+static/detections/

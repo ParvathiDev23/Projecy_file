@@ -10,6 +10,7 @@ export default function LiveMapPage() {
   const [missions, setMissions] = useState([]);
   const [vehicles, setVehicles] = useState([]);
   const [routes, setRoutes] = useState([]);
+  const [regionStatus, setRegionStatus] = useState(null);
   const [loading, setLoading] = useState(true);
 
   // Filters
@@ -20,21 +21,16 @@ export default function LiveMapPage() {
   const [showVehicles, setShowVehicles] = useState(true);
   const [showRoutes, setShowRoutes] = useState(true);
 
-  useEffect(() => {
-    loadMapEntities();
-    const interval = setInterval(loadMapEntities, 10000);
-    return () => clearInterval(interval);
-  }, []);
-
   const loadMapEntities = async () => {
     try {
-      const [dRes, hRes, rRes, mRes, vRes, rtRes] = await Promise.all([
+      const [dRes, hRes, rRes, mRes, vRes, rtRes, regRes] = await Promise.all([
         api.getDisasters(),
         api.getHazards(),
         api.getRoads(),
         api.getMissions(),
         api.getVehicles(),
         api.getRoutes(),
+        api.getRegionStatus(),
       ]);
       setDisasters(dRes.data);
       setHazards(hRes.data);
@@ -42,12 +38,28 @@ export default function LiveMapPage() {
       setMissions(mRes.data);
       setVehicles(vRes.data);
       setRoutes(rtRes.data);
+      setRegionStatus(regRes.data);
     } catch (e) {
       console.error("Map entities fetch error", e);
     } finally {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    loadMapEntities();
+    const onLive = () => loadMapEntities();
+    window.addEventListener("disaster-live-update", onLive);
+    const interval = setInterval(() => {
+      if (document.visibilityState === "visible") {
+        loadMapEntities();
+      }
+    }, 10000);
+    return () => {
+      window.removeEventListener("disaster-live-update", onLive);
+      clearInterval(interval);
+    };
+  }, []);
 
   const handleConfirmHazard = async (id) => {
     await api.confirmHazard(id, { action: "CONFIRM", review_notes: "Confirmed from Live Map", block_road: true });
@@ -112,6 +124,7 @@ export default function LiveMapPage() {
           missions={showMissions ? missions : []}
           vehicles={showVehicles ? vehicles : []}
           activeRoutes={showRoutes ? routes.filter(r => r.status === "ACTIVE" || r.status === "INVALIDATED") : []}
+          center={regionStatus ? [regionStatus.latitude, regionStatus.longitude] : null}
           onConfirmHazard={handleConfirmHazard}
           onRejectHazard={handleRejectHazard}
           onRoadStatusToggle={handleRoadToggle}

@@ -45,19 +45,13 @@ export default function FieldAppPage() {
   const [roads, setRoads] = useState([]);
   const [hazards, setHazards] = useState([]);
 
-  useEffect(() => {
-    loadFieldData();
-    const isSimOffline = localStorage.getItem("simulate_offline") === "true";
-    setIsOffline(isSimOffline || !navigator.onLine);
-    setOfflineCount(getOfflineQueue().length);
-  }, []);
-
   const loadFieldData = async () => {
     try {
-      const [mRes, rdRes, hzRes] = await Promise.all([
+      const [mRes, rdRes, hzRes, regRes] = await Promise.all([
         api.getMissions(),
         api.getRoads(),
-        api.getHazards()
+        api.getHazards(),
+        api.getRegionStatus()
       ]);
       setMissions(mRes.data);
       setRoads(rdRes.data || []);
@@ -65,11 +59,30 @@ export default function FieldAppPage() {
       if (mRes.data.length > 0) {
         const found = mRes.data.find(m => m.status === "IN_PROGRESS" || m.status === "ASSIGNED") || mRes.data[0];
         setActiveMission(found);
+        if (found.pickup_lat && found.pickup_lng && originName === "Command Depot") {
+          setOriginLat(found.pickup_lat);
+          setOriginLng(found.pickup_lng);
+          setOriginName(found.pickup_point_name || "Command Depot");
+        }
+      } else if (regRes.data && originName === "Command Depot") {
+        setOriginLat(regRes.data.latitude);
+        setOriginLng(regRes.data.longitude);
+        setOriginName(regRes.data.city_name || "Command Depot");
       }
     } catch (e) {
       console.error(e);
     }
   };
+
+  useEffect(() => {
+    loadFieldData();
+    const isSimOffline = localStorage.getItem("simulate_offline") === "true";
+    setIsOffline(isSimOffline || !navigator.onLine);
+    setOfflineCount(getOfflineQueue().length);
+    const onLive = () => loadFieldData();
+    window.addEventListener("disaster-live-update", onLive);
+    return () => window.removeEventListener("disaster-live-update", onLive);
+  }, []);
 
   const handleUseDeviceLocation = () => {
     if (!navigator.geolocation) {
